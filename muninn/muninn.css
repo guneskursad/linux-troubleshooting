@@ -86,15 +86,15 @@
 .cpu-hero{display:block;width:100%;max-width:460px;height:auto;margin-top:22px}
 
 /* heading peeks: Muninn stands at the right end of a step heading, outside any box */
-.article h3.has-mu{position:relative;display:flex;align-items:flex-end;min-height:92px;padding-right:96px;margin-top:34px}
+.article h2.has-mu,.article h3.has-mu{position:relative;display:flex;align-items:flex-end;min-height:92px;padding-right:96px;margin-top:34px}
 .mu-peek{position:absolute;right:0;bottom:-4px;height:92px;width:70px;pointer-events:none;display:flex;align-items:flex-end;justify-content:center}
 .mu-peek img{height:100%;width:auto;max-width:none;transform-origin:50% 100%;user-select:none;-webkit-user-drag:none}
 .mu-armed .mu-peek img{opacity:0;transform:translateY(26px)}
 .mu-armed .mu-peek.in img{opacity:1;transform:none;transition:opacity .4s,transform .5s cubic-bezier(.2,1.4,.4,1);animation:mu-bob 3.6s ease-in-out .6s infinite}
 @keyframes mu-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
 @media (prefers-reduced-motion:reduce){.mu-armed .mu-peek img{opacity:1;transform:none;animation:none!important}}
-@media (max-width:640px){.article h3.has-mu{min-height:70px;padding-right:72px}.mu-peek{height:70px;width:54px}}
-@media print{.mu-peek{display:none}.article h3.has-mu{min-height:0;padding-right:0}}
+@media (max-width:640px){.article h2.has-mu,.article h3.has-mu{min-height:70px;padding-right:72px}.mu-peek{height:70px;width:54px}}
+@media print{.mu-peek{display:none}.article h2.has-mu,.article h3.has-mu{min-height:0;padding-right:0}}
 
 /* Case B/C/D generic scenes */
 .mu-metric{font:700 22px var(--mono)}

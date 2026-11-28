@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Inode tükenmesi, I/O queue beklemesi, NVMe %util yanılsaması, donanım hataları ve silinmiş ama açık dosyaları adım adım ayıralım.">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="Disk ve I/O — Linux Troubleshooting">
+<meta property="og:description" content="Inode tükenmesi, I/O queue beklemesi, NVMe %util yanılsaması, donanım hataları ve silinmiş ama açık dosyaları adım adım ayıralım.">
+<meta property="og:url" content="https://guneskursad.github.io/linux-troubleshooting/04-disk-ve-io.html">
+<title>Disk ve I/O — Linux Troubleshooting</title>
+<style>
+:root{--paper:#f8f6ef;--ink:#171713;--coral:#ff875f;--cyan:#85dce6;--purple:#b9a2f4;--soft:#e8e0fa;--surface:#fffdfa;--line:1.5px solid var(--ink);--sans:Arial,Helvetica,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--sans)}h1,h2,h3,p{margin:0}h1,h2,h3{font-weight:400}a{color:inherit;text-underline-offset:4px}button{font:inherit;cursor:pointer;border:var(--line);border-radius:4px;background:var(--ink);color:var(--paper);padding:10px 16px}button:hover{background:var(--coral);color:var(--ink)}:focus-visible{outline:3px solid var(--ink);outline-offset:4px}.skip{position:absolute;left:-9999px}.skip:focus{left:16px;top:16px;padding:10px;background:var(--paper);z-index:5}header{padding:20px 3.5vw;display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:var(--line)}.brand{font-size:25px;letter-spacing:-1.1px;font-weight:700}.brand span{font-weight:400}.header-actions{display:flex;align-items:center;gap:12px}.draft{font-size:13px;border:var(--line);border-radius:999px;padding:5px 12px;background:var(--soft)}.hero{display:grid;grid-template-columns:1.06fr 1fr;border-bottom:var(--line);min-height:550px}.hero-copy{background:var(--coral);border-right:var(--line);padding:clamp(28px,4vw,64px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}.kicker{font-size:14px;display:flex;align-items:center;gap:12px}.kicker:before{content:'';width:10px;height:10px;border-radius:50%;background:var(--ink);flex:none}h1{font-size:clamp(51px,6.2vw,98px);line-height:.97;letter-spacing:-.065em;margin:28px 0}.hero-copy .subtitle{font-size:clamp(17px,1.55vw,22px);line-height:1.4;max-width:39ch}.hero-actions{margin-top:28px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}.primary{background:var(--ink);color:var(--paper);padding:14px 22px;text-decoration:none;border:var(--line);border-radius:4px;font-size:15px}.primary:hover{background:var(--paper);color:var(--ink)}.hero-art{background:var(--cyan);padding:28px;display:flex;align-items:center;justify-content:center;min-width:0}.hero-art svg{width:100%;max-width:560px;height:auto}.strip{border-bottom:var(--line);padding:16px 3.5vw;display:flex;flex-wrap:wrap;gap:12px 28px;font-size:13px}.layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:64px;max-width:1220px;margin:auto;padding:56px 36px 80px}.contents{align-self:start;position:sticky;top:28px;font-size:14px}.contents strong{font-weight:400;font-size:18px;display:block;margin-bottom:20px}.contents ol{padding-left:20px;margin:0}.contents li{padding:0 0 14px 5px}.contents a{text-decoration:none}.contents a:hover{text-decoration:underline}.contents .reading-note{margin-top:25px;padding-top:20px;border-top:var(--line);font-size:12px;line-height:1.6}.article{min-width:0;max-width:780px;font-size:19px;line-height:1.75}.article>p,.article section>p{margin:0 0 22px}.article .lead{font-size:25px;line-height:1.5;letter-spacing:-.5px;margin-bottom:28px}.article section{padding-top:26px;margin-top:28px;border-top:var(--line)}.article h2{font-size:clamp(30px,3.4vw,45px);line-height:1.12;letter-spacing:-1.7px;margin-bottom:25px;max-width:25ch}.article h3{font-size:24px;line-height:1.3;letter-spacing:-.5px;margin:30px 0 14px}.article ul,.article ol{padding-left:24px;margin:20px 0 26px}.article li+li{margin-top:9px}.article strong{font-weight:700}.article code{font:0.83em/1.5 var(--mono);overflow-wrap:anywhere}.article p code,.article li code{background:var(--soft);padding:2px 5px;border-radius:3px}.code-block{border:var(--line);border-radius:4px;background:var(--surface);margin:24px 0;overflow:hidden}.code-label{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 16px;border-bottom:var(--line);background:var(--cyan);font-size:12px;line-height:1.4}.code-label button{font-size:12px;padding:4px 9px;flex:none}.code-block pre{margin:0;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.8 var(--mono)}.code-block pre code{font:inherit}.output .code-label{background:var(--purple)}.callout{padding:22px 24px;border:var(--line);border-radius:4px;background:var(--soft);font-size:16px;line-height:1.65;margin:26px 0}.callout.pink{background:var(--coral)}.callout.purple{background:var(--soft)}.callout p+p{margin-top:10px}.pullquote{font-size:30px;line-height:1.3;letter-spacing:-1px;border-left:5px solid var(--ink);padding:8px 0 8px 24px;margin:32px 0}.citation{font-size:13px;line-height:1.6;margin-top:-8px!important}.scenario{border:var(--line);border-radius:4px;overflow:hidden;margin:28px 0}.scenario-label{background:var(--coral);padding:12px 20px;border-bottom:var(--line);font-size:14px}.scenario-body{padding:22px 24px}.scenario-body p{margin:0 0 18px}.scenario-body p:last-child{margin-bottom:0}.scenario-body ul{margin:16px 0}.formula{font:16px/1.7 var(--mono);padding:18px;border:var(--line);background:var(--surface);border-radius:4px;margin:22px 0;overflow-wrap:anywhere}.sources{font-size:15px;line-height:1.6}.sources li{margin-bottom:12px}.closing{font-size:25px;line-height:1.5;letter-spacing:-.5px}.editor-note{max-width:1220px;margin:0 auto 40px;padding:24px 36px;border-top:var(--line);font-size:13px;line-height:1.7}.editor-note strong{display:block;margin-bottom:8px;font-weight:400;font-size:18px}footer{border-top:var(--line);padding:20px 3.5vw;font-size:12px;display:flex;justify-content:space-between;gap:24px}.copy-status{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:10px 18px;background:var(--soft);border:var(--line);border-radius:4px;font-size:13px;z-index:10}.copy-status:empty{display:none}::selection{background:var(--cyan);color:var(--ink)}
+@media(max-width:1000px){.layout{grid-template-columns:190px minmax(0,1fr);gap:36px;padding:40px 28px}.hero{min-height:0}.hero-art{padding:20px}.article{font-size:18px}.hero-copy{padding:36px}.contents{font-size:13px}}
+@media(max-width:700px){header{padding:16px 20px;flex-wrap:wrap}.brand{font-size:22px}.header-actions{gap:8px}.header-actions button{font-size:12px;padding:8px 12px}.draft{font-size:12px}.hero{grid-template-columns:1fr}.hero-copy{border-right:0;border-bottom:var(--line);padding:30px 24px}h1{font-size:clamp(51px,9vw,70px);margin:26px 0}.hero-art{padding:24px;min-height:300px}.hero-art svg{max-width:420px}.strip{padding:15px 24px;font-size:12px}.layout{display:block;padding:28px 24px 44px}.contents{position:static;border-bottom:var(--line);padding-bottom:18px;margin-bottom:35px}.contents ol{columns:2;column-gap:28px}.contents li{break-inside:avoid;font-size:12px}.contents strong{margin-bottom:18px}.contents .reading-note{display:none}.article{font-size:18px;line-height:1.75}.article .lead{font-size:23px}.article h2{font-size:34px;letter-spacing:-1.2px}.article h3{font-size:23px}.code-block pre{padding:16px;font-size:12px}.callout{padding:18px;font-size:15px}.scenario-body{padding:18px}.pullquote{font-size:26px;padding-left:18px}.formula{font-size:13px}.editor-note{padding:22px 24px}.closing{font-size:23px}footer{padding:20px 24px;flex-direction:column;gap:8px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{header,.contents,.strip,.hero-actions,.editor-note,footer,.code-label button,.copy-status{display:none!important}.hero{display:block;min-height:0;border-bottom:var(--line)}.hero-copy{background:white;border:0;padding:0 0 24px}.hero-art{display:none}h1{font-size:40pt;max-width:20ch}.hero-copy .subtitle{font-size:14pt}.layout{display:block;padding:30px 0}.article{max-width:none;font-size:12pt}.article h2{font-size:24pt}.article h3{font-size:17pt}.code-block,.scenario,.callout{break-inside:avoid}.code-block pre{font-size:9pt}.article a{text-decoration:none}.citation,.sources{font-size:10pt}body{background:white}section{break-inside:auto}.article h2,.article h3{break-after:avoid}}
+
+/* Keep commands, illustrative output and editorial notes visually distinct. */
+.command-example{margin:30px 0 38px}.command-example .code-block{margin:0;border-radius:4px 4px 0 0}.command-example .output{margin-top:-1px;border-radius:0 0 4px 4px;background:var(--paper)}.command-example .output .code-label{background:var(--soft)}.command-example .example-read{font-size:16px;line-height:1.7;margin:14px 0 0;padding-left:16px;border-left:3px solid var(--purple)}.example-read strong{font-weight:400}.editorial-note{background:var(--soft)}.editorial-note>strong{display:block;margin-bottom:9px;font-weight:400;font-size:19px}.editorial-note p{margin:0}.output pre{color:var(--ink)}
+@media(max-width:700px){.command-example{margin:24px 0 30px}.command-example .example-read{font-size:15px}.output pre{font-size:11px;line-height:1.8}}
+
+/* USE labels describe the metric being read, rather than the command name alone. */
+.use-overview{border:var(--line);border-radius:4px;margin:28px 0;padding:24px;background:var(--surface)}.use-overview h3{margin:0 0 18px}.use-overview>p{font-size:16px;margin:16px 0}.use-overview dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:var(--line);border-radius:4px;overflow:hidden}.use-overview dl>div{padding:16px;border-right:var(--line);background:var(--cyan)}.use-overview dl>div:nth-child(2){background:var(--purple)}.use-overview dl>div:last-child{border:0;background:var(--coral)}.use-overview dt{font-size:16px;font-weight:700}.use-overview dd{margin:10px 0 0;font-size:14px;line-height:1.6}.use-mapping{display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:13px;margin:0 0 12px;line-height:1.5}.use-mapping p{flex-basis:100%;font-size:13px;line-height:1.6;margin:2px 0 0;max-width:85ch}.use-chip{display:inline-grid;place-items:center;min-width:27px;min-height:27px;padding:3px 8px;border:1px solid var(--ink);border-radius:4px;font:700 12px var(--sans);background:var(--paper)}.use-chip.u{background:var(--cyan)}.use-chip.s{background:var(--purple)}.use-chip.e{background:var(--coral)}.use-chip.context{font-weight:400;background:var(--soft)}.use-resource{font-size:13px;margin-left:4px}.use-section-note{font-size:14px;line-height:1.7;background:var(--soft);border-left:3px solid var(--purple);padding:14px 18px;margin-bottom:24px!important}.use-section-note strong{font-weight:400}
+@media(max-width:700px){.use-overview{padding:18px}.use-overview dl{grid-template-columns:1fr}.use-overview dl>div{border-right:0;border-bottom:var(--line)}.use-section-note{font-size:13px;padding:12px 14px}}
+
+/* Stack each USE dimension and share its color with the corresponding output fields. */
+.use-mapping{display:block;margin-bottom:18px;padding:18px 20px;border:var(--line);border-radius:4px;background:var(--surface)}.use-resource{font-size:17px;font-weight:400;margin:0 0 16px;line-height:1.4}.use-item{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:start;column-gap:12px;margin:0 0 14px}.use-item:last-child{margin-bottom:0}.use-item>div{min-width:0}.use-item strong{display:block;font-size:14px;font-weight:400;line-height:1.5}.use-item p{font-size:14px;line-height:1.65;margin:4px 0 0}.use-chip{min-width:27px;min-height:27px}.use-context-row strong{display:block;font-size:13px;font-weight:400;margin-bottom:4px}.use-context-row p,.use-mapping .use-footnote{font-size:13px;line-height:1.65;margin:0}.use-mapping .use-footnote{margin-top:14px;padding-top:12px;border-top:1px solid var(--ink)}.output .code-label{align-items:flex-start;flex-direction:column;gap:10px}.output-color-key{display:flex;gap:6px;flex-wrap:wrap}.output-color-key .use-chip{font-size:11px;min-height:23px;font-weight:400}.metric{color:var(--ink);font:inherit;padding:0;border-radius:2px;background:transparent}.metric-u{background:var(--cyan)}.metric-s{background:var(--purple)}.metric-e{background:var(--coral)}.use-overview dl{grid-template-columns:1fr}.use-overview dl>div{border-right:0;border-bottom:var(--line)}.use-overview dl>div:last-child{border-bottom:0}
+@media(max-width:700px){.use-mapping{padding:16px}.use-item{column-gap:10px}.use-item p{font-size:13px}.output-color-key .use-chip{font-size:10px}}
+@media print{.metric{-webkit-print-color-adjust:exact;print-color-adjust:exact}.use-mapping{break-inside:avoid}}
+
+/* Show independent cases explicitly, and keep the load explanation on separate lines. */
+.case-heading{padding:16px 20px;margin:0 0 24px;border:var(--line);border-radius:4px;background:var(--soft)}.case-heading strong{display:block;font-size:16px;font-weight:400;line-height:1.5}.case-heading p{font-size:14px;line-height:1.65;margin:6px 0 0}.load-reading{display:block;margin-top:10px}.load-reading:first-of-type{margin-top:0}
+
+.series-top{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.series-top a{font-size:13px}.series-position{font-size:12px}.series-bottom{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:24px 3.5vw;border-top:var(--line);font-size:14px}.series-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;max-width:1220px;margin:auto;padding:40px 36px}.series-card{display:flex;flex-direction:column;border:var(--line);border-radius:4px;padding:26px;background:var(--surface);text-decoration:none;min-width:0}.series-card:hover{background:var(--soft)}.series-card .number{font:14px var(--mono);margin-bottom:24px}.series-card h2{font-size:32px;line-height:1.15;letter-spacing:-1px;margin:0 0 15px}.series-card p{font-size:16px;line-height:1.65;max-width:48ch}.series-card .case-name{margin-top:24px;padding-top:14px;border-top:1px solid var(--ink);font-size:13px}.post-intro{font-size:23px;line-height:1.55;margin-bottom:28px}.series-overview{max-width:1220px;margin:auto;padding:30px 36px;font-size:18px;line-height:1.7}.series-card:nth-child(3n+1) .number{color:var(--ink);background:var(--coral);align-self:start;padding:4px 10px;border:var(--line);border-radius:4px}.series-card:nth-child(3n+2) .number{background:var(--cyan);align-self:start;padding:4px 10px;border:var(--line);border-radius:4px}.series-card:nth-child(3n) .number{background:var(--purple);align-self:start;padding:4px 10px;border:var(--line);border-radius:4px}
+@media(max-width:700px){.series-cards{grid-template-columns:1fr;padding:24px}.series-card h2{font-size:29px}.series-top{gap:10px}.series-overview{padding:24px}.series-bottom{padding:24px}.post-intro{font-size:21px}}
+@media print{.series-top,.series-bottom{display:none!important}}
+
+/* Process state diagram and sample tables, scoped to .ps. */
+.ps{margin:30px 0 38px;border:var(--line);border-radius:4px;background:var(--paper)}.ps>summary{cursor:pointer;padding:14px 18px;font-size:16px}.ps[open]>summary{border-bottom:var(--line)}.ps>.ps-body{padding:6px 18px 4px}.ps p{margin:0 0 14px}.ps code{font-family:var(--mono);font-size:.92em}
+.ps .fig{border:var(--line);border-radius:4px;background:var(--surface);padding:16px;margin:20px 0}
+.memory-art,.memory-foundation .memory-diagram{border:var(--line);border-radius:4px;background:var(--surface);padding:14px;margin:20px 0}.memory-art img,.memory-art video{display:block;width:100%;height:auto;border-radius:3px}.memory-art figcaption{font-size:13px;margin-top:8px}.memory-foundation .memory-diagram svg{display:block;width:100%;height:auto}.memory-foundation .memory-note{margin-top:24px}
+.ps svg{width:100%;height:auto;display:block}.ps svg text{font-family:var(--sans);fill:var(--ink)}
+.ps .node{fill:var(--surface);stroke:var(--ink);stroke-width:1.5}.ps .n-load{fill:var(--coral)}.ps .n-idle{fill:var(--cyan)}.ps .n-other{fill:var(--soft)}
+.ps .edge{fill:none;stroke:var(--ink);stroke-width:1.5;marker-end:url(#ps-arr)}
+.ps .lbl{font-size:12px}.ps .big{font-size:15px}.ps .tag{font-size:12px;font-family:var(--mono)}
+.ps table{width:100%;border-collapse:collapse;border:var(--line);background:var(--surface);font-size:14px}
+.ps th,.ps td{border:var(--line);padding:8px 10px;text-align:left;vertical-align:top}.ps th{background:var(--soft);font-weight:400}
+.ps td.s{font-family:var(--mono);text-align:center;width:48px}
+.ps tr.load td.s{background:var(--coral)}.ps tr.idle td.s{background:var(--cyan)}.ps tr.other td.s{background:var(--soft)}
+.ps .note{border-left:3px solid var(--purple);padding:4px 0 4px 14px;font-size:14px;margin-top:14px}
+.ps .key span{display:inline-block;border:var(--line);border-radius:4px;padding:2px 8px;margin:0 8px 6px 0;font-size:13px}
+.ps .step circle{fill:var(--ink)}.ps .step text{fill:var(--paper);font-size:12px;font-weight:700}
+@media(max-width:700px){.ps .fig{padding:10px}.ps table{font-size:12px}.ps th,.ps td{padding:6px}}
+
+/* Highlight the contents entry for the section currently in view. */
+.contents a{display:block;padding:2px 8px;margin-left:-8px;border-left:3px solid transparent;border-radius:0 4px 4px 0}
+.contents a.active{background:var(--cyan);border-left-color:var(--ink);font-weight:700}
+@media print{.contents a.active{background:none;border-left-color:transparent}}
+
+/* Case identity: dark band, left rail, sticky bar */
+article{counter-reset:cs}
+section[id^="case-"]{counter-increment:cs;border-left:8px solid var(--ink);padding-left:24px;margin:72px 0;scroll-margin-top:48px}
+section[id^="case-"] .case-heading{display:grid;grid-template-columns:auto 1fr;column-gap:20px;align-items:center;background:var(--ink);color:var(--paper);box-shadow:6px 6px 0 var(--coral);padding:18px 22px;margin-left:-24px}
+section[id^="case-"] .case-heading::before{content:counter(cs,upper-alpha);grid-row:1/3;display:grid;place-items:center;width:64px;height:64px;background:var(--coral);color:var(--ink);font:700 38px/1 var(--sans)}
+section[id^="case-"] .case-heading strong{font-size:20px;font-weight:700}
+section[id^="case-"] .case-heading p{color:#e2e0d7;opacity:1}section[id^="case-"] .case-heading p code{display:inline-block;background:var(--coral);color:var(--ink);padding:2px 7px;border-radius:3px;font-size:.9em}
+.case-bar{position:fixed;top:0;left:0;right:0;z-index:60;background:var(--ink);color:var(--paper);padding:8px 20px;font-size:14px;transform:translateY(-100%);transition:transform .15s}
+.case-bar.on{transform:none}
+.case-bar b{background:var(--coral);color:var(--ink);padding:1px 8px;margin-right:10px}
+@media(max-width:700px){section[id^="case-"]{padding-left:14px;border-left-width:6px}section[id^="case-"] .case-heading{margin-left:-14px;grid-template-columns:1fr}section[id^="case-"] .case-heading::before{grid-row:auto;width:48px;height:48px;font-size:28px;margin-bottom:10px}}
+@media print{.case-bar{display:none!important}section[id^="case-"] .case-heading{box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.chk{margin:10px 0 18px;border:var(--line);border-radius:4px;background:var(--surface)}.chk>summary{cursor:pointer;padding:8px 12px;font-size:14px;font-weight:700}.chk-body{padding:0 12px 6px}</style>
+<link rel="stylesheet" href="muninn/muninn.css?v=6"></head>
+<body><header><div class="brand">linux<span> / troubleshooting</span></div><div class="series-top"><a href="index.html">Seri indeksi</a><span class="draft">Bölüm 04 / 06</span><button id="select-article" type="button">Yazıyı seç</button><button id="print" type="button">PDF / Yazdır</button></div></header>
+
+<div class="hero"><div class="hero-copy"><p class="kicker">Disk ve I/O · Bölüm 04</p><h1>Diskte yer var.<br>İstek neden bekliyor?</h1><p class="subtitle">Inode tükenmesi, I/O queue beklemesi, NVMe %util yanılsaması, donanım hataları ve silinmiş ama açık dosyaları adım adım ayıralım.</p><img class="cpu-hero" src="muninn/img/disk-hero.png" width="1024" height="1024" alt="Sabit diskin yanında duran, şüpheci bakan karga"></div><div class="hero-art"><svg viewBox="0 0 560 444" role="img" aria-labelledby="cover-title cover-desc"><title id="cover-title">Disk ve I/O teşhis sırası</title><desc id="cover-desc">Altı kontrol: df -hT, df -i, iostat -xz, pidstat -d, PSI io ve dmesg -T. Beş bağımsız case için başlangıç noktalarını gösterir.</desc><g stroke="#171713" font-family="Arial,Helvetica,sans-serif" fill="#171713"><text x="10" y="26" font-size="18" font-weight="700" stroke="none">Başlangıç kontrolleri</text>
+<rect x="10" y="44" width="540" height="44" rx="4" fill="#f8f6ef" stroke-width="2"/><rect x="10" y="44" width="36" height="44" rx="4" fill="#171713"/><text x="28" y="73" font-size="20" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">1</text><rect x="54" y="54" width="24" height="24" rx="3" fill="#85dce6" stroke-width="1.5"/><text x="66" y="71" font-size="14" font-weight="700" text-anchor="middle" stroke="none">U</text><text x="88" y="64" font-size="15" font-weight="700" stroke="none">df -hT</text><text x="88" y="80" font-size="12" stroke="none">dosya sisteminde boş yer var mı?</text><a href="#case-e"><rect x="480" y="52" width="28" height="28" rx="3" fill="#171713"/><text x="494" y="73" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">E</text></a><a href="#case-a"><rect x="512" y="52" width="28" height="28" rx="3" fill="#171713"/><text x="526" y="73" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">A</text></a>
+<rect x="10" y="96" width="540" height="44" rx="4" fill="#f8f6ef" stroke-width="2"/><rect x="10" y="96" width="36" height="44" rx="4" fill="#171713"/><text x="28" y="125" font-size="20" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">2</text><rect x="54" y="106" width="24" height="24" rx="3" fill="#85dce6" stroke-width="1.5"/><text x="66" y="123" font-size="14" font-weight="700" text-anchor="middle" stroke="none">U</text><text x="88" y="116" font-size="15" font-weight="700" stroke="none">df -i</text><text x="88" y="132" font-size="12" stroke="none">inode tükendi mi?</text><a href="#case-a"><rect x="512" y="104" width="28" height="28" rx="3" fill="#171713"/><text x="526" y="125" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">A</text></a>
+<rect x="10" y="148" width="540" height="44" rx="4" fill="#f8f6ef" stroke-width="2"/><rect x="10" y="148" width="36" height="44" rx="4" fill="#171713"/><text x="28" y="177" font-size="20" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">3</text><rect x="54" y="158" width="24" height="24" rx="3" fill="#b9a2f4" stroke-width="1.5"/><text x="66" y="175" font-size="14" font-weight="700" text-anchor="middle" stroke="none">S</text><text x="88" y="168" font-size="15" font-weight="700" stroke="none">iostat -xz 1</text><text x="88" y="184" font-size="12" stroke="none">await ve aqu-sz yükseliyor mu?</text><a href="#case-b"><rect x="480" y="156" width="28" height="28" rx="3" fill="#171713"/><text x="494" y="177" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">B</text></a><a href="#case-c"><rect x="512" y="156" width="28" height="28" rx="3" fill="#171713"/><text x="526" y="177" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">C</text></a>
+<rect x="10" y="200" width="540" height="44" rx="4" fill="#f8f6ef" stroke-width="2"/><rect x="10" y="200" width="36" height="44" rx="4" fill="#171713"/><text x="28" y="229" font-size="20" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">4</text><rect x="54" y="210" width="24" height="24" rx="3" fill="#e8e0fa" stroke-width="1.5"/><text x="66" y="227" font-size="14" font-weight="700" text-anchor="middle" stroke="none">·</text><text x="88" y="220" font-size="15" font-weight="700" stroke="none">pidstat -d 1</text><text x="88" y="236" font-size="12" stroke="none">okumayı veya yazmayı hangi process yapıyor?</text><a href="#case-b"><rect x="512" y="208" width="28" height="28" rx="3" fill="#171713"/><text x="526" y="229" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">B</text></a>
+<rect x="10" y="252" width="540" height="44" rx="4" fill="#f8f6ef" stroke-width="2"/><rect x="10" y="252" width="36" height="44" rx="4" fill="#171713"/><text x="28" y="281" font-size="20" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">5</text><rect x="54" y="262" width="24" height="24" rx="3" fill="#b9a2f4" stroke-width="1.5"/><text x="66" y="279" font-size="14" font-weight="700" text-anchor="middle" stroke="none">S</text><text x="88" y="272" font-size="15" font-weight="700" stroke="none">/proc/pressure/io</text><text x="88" y="288" font-size="12" stroke="none">task’lar I/O yüzünden bekliyor mu?</text><a href="#case-b"><rect x="480" y="260" width="28" height="28" rx="3" fill="#171713"/><text x="494" y="281" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">B</text></a><a href="#case-c"><rect x="512" y="260" width="28" height="28" rx="3" fill="#171713"/><text x="526" y="281" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">C</text></a>
+<rect x="10" y="304" width="540" height="44" rx="4" fill="#f8f6ef" stroke-width="2"/><rect x="10" y="304" width="36" height="44" rx="4" fill="#171713"/><text x="28" y="333" font-size="20" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">6</text><rect x="54" y="314" width="24" height="24" rx="3" fill="#ff875f" stroke-width="1.5"/><text x="66" y="331" font-size="14" font-weight="700" text-anchor="middle" stroke="none">E</text><text x="88" y="324" font-size="15" font-weight="700" stroke="none">dmesg -T</text><text x="88" y="340" font-size="12" stroke="none">I/O error veya read-only mount var mı?</text><a href="#case-d"><rect x="512" y="312" width="28" height="28" rx="3" fill="#171713"/><text x="526" y="333" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">D</text></a>
+<rect x="10" y="356" width="540" height="44" rx="4" fill="#ff875f" stroke-width="2"/><text x="26" y="383" font-size="15" font-weight="700" stroke="none">%util yüksek ama await &lt; 1 ms ise Case C’ye bakalım</text><a href="#case-c"><rect x="512" y="364" width="28" height="28" rx="3" fill="#171713"/><text x="526" y="385" font-size="16" font-weight="700" fill="#f8f6ef" text-anchor="middle" stroke="none">C</text></a>
+<text x="10" y="426" font-size="12" stroke="none">Sol: U / S / E ölçülen metrik · Sağ: sorun görülürse gidilecek case</text></g></svg></div></div>
+
+<div class="strip"><span>Disk · utilization, saturation ve errors</span><span>Case A–E · beş bağımsız durum</span></div>
+
+<main class="layout">
+<nav class="contents" aria-label="İçindekiler"><strong>Bu yazıda</strong><ol>
+<li><a href="#disk-temeli">Disk ve I/O nasıl çalışır?</a></li>
+<li><a href="#problemler">En çok karşılaşılan 5 problem</a></li>
+<li><a href="#rota">Belirti rotası</a></li>
+<li><a href="#case-a">Case A · inode tükenmesi</a></li>
+<li><a href="#case-b">Case B · backup I/O saturation</a></li>
+<li><a href="#case-c">Case C · %util yanılsaması</a></li>
+<li><a href="#case-d">Case D · hardware I/O error</a></li>
+<li><a href="#case-e">Case E · silinmiş ama açık dosya</a></li>
+<li><a href="#ozet">USE özeti</a></li>
+<li><a href="#kaynaklar">Kaynaklar</a></li>
+</ol><p class="reading-note">Bağımsız case’ler · sentetik host’lar</p></nav>
+
+<article class="article" id="yazi" aria-label="Disk ve I/O">
+<p class="post-intro">“Disk yavaş” veya “disk dolu” tek bir sorun değildir. Önce belirtiye uyan case’i seçeriz. Sonra kapasite, queue ve hata kanıtlarını birlikte okuruz.</p>
+
+<aside class="callout editorial-note" role="note"><strong>Yazarın notu</strong><p>Bu yazıdaki yorumlar ve değerlendirmeler benim kendi görüşlerimdir. Farklı düşünenler olabilir; yorumlarda ve geri bildirimde buluşalım.</p></aside>
+
+<section id="disk-temeli" class="memory-foundation"><h2>Linux disk ve I/O’yu nasıl yönetir?</h2>
+<p>Önceki yazıda RAM’i mutfak tezgâhı, diski ise depo rafı olarak düşündük. Şimdi aradaki <strong>servis kapısına</strong> ve <strong>kargo sırasına</strong> bakalım.</p>
+<figure class="memory-art"><img src="muninn/img/disk-depo.png" alt="Sarı yelekli karga depo kapısının önünde kontrol listesiyle bekliyor; solda zarf ve koli sırası, sağda raflar" loading="lazy"><figcaption>Raf dolu, kapının önünde sıra var</figcaption></figure>
+<ul>
+<li><strong>Boş alan (depo rafı):</strong> Kutuların sığdığı fiziksel raf hacmidir. Büyük dosyalar rafı çabuk doldurur; <code>df -hT</code> gösterir.</li>
+<li><strong>Inode (kutu etiketi):</strong> Depoya giren her pakete bir barkod etiketi yapıştırılır. Rafta yer kalsa bile etiket rulosu biterse yeni kutu koyamayız; <code>df -i</code> gösterir.</li>
+<li><strong>IOPS (paket sayısı):</strong> Depo kapısından saniyede geçen <em>adet</em> paket sayısıdır (<code>r/s</code>, <code>w/s</code>). Zarf da 1 IOPS sayılır, büyük koli de 1 IOPS sayılır.</li>
+<li><strong>Throughput (toplam ağırlık):</strong> Kapıdan saniyede geçen veri miktarıdır (MiB/s). Kapıdan giren paket yazma (<code>wkB/s</code>), çıkan paket okuma (<code>rkB/s</code>) olur.</li>
+<li><strong>Queue ve Latency (sıra ve geçiş süresi):</strong> Kapı önünde bekleyen paket sırası <code>aqu-sz</code>, bir paketin sıraya girip işleminin tamamlanmasına kadar geçirdiği toplam süre <code>await</code> olur (hem okuma hem yazma için).</li>
+</ul>
+<div class="formula">Throughput = IOPS × Ortalama İstek Boyutu</div>
+<p><strong>Temel kural:</strong> Bir disk isteği iki yerde gecikebilir. Ya kapının önündeki sıra uzundur (queue beklemesi), ya da diskin kendisi isteğe geç yanıt veriyordur.</p>
+<figure class="memory-art"><video src="muninn/video/disk-hangar.mp4" poster="muninn/img/disk-hangar-raf.png" autoplay loop muted playsinline preload="auto" aria-label="Yorgun karga koliyi hangardaki rafa taşıyor; dışarıdaki koli ve zarf yığını sürekli büyüyor"></video><figcaption>Koli ve zarf yığını büyüyor</figcaption></figure>
+
+<details class="ps"><summary><strong>Detay:</strong> zarf vs koli (IOPS / Throughput), page cache, fsync ve ileri araçlar</summary><div class="ps-body">
+<h3>1 · Zarf mı, koli mi? (IOPS ve Throughput farkı)</h3>
+<p>1.000 küçük zarf (4 KiB) taşımak <strong>1.000 IOPS</strong> üretir, ama toplam ağırlık yalnız <strong>4 MiB/s</strong> olur. Database index aramaları buna benzer: kapı paket sayısından yorulur.</p>
+<p>100 büyük koli (1 MiB) taşımak ise yalnız <strong>100 IOPS</strong> üretir, ama toplam ağırlık <strong>100 MiB/s</strong>’ye çıkar. Backup (<code>rsync</code>) kapıya büyük kolilerle giren bir kamyon gibidir: kapı ağırlıktan dolar ve arkadaki küçük zarfları bekletir (<strong>komşu gürültüsü</strong>).</p>
+<h3>2 · ext4’te Used + Avail neden Size’dan küçük görünür?</h3>
+<p><code>ext4</code> dosya sistemleri varsayılan olarak alanın %5’ini <code>root</code> için ayırır. Böylece normal kullanıcı diski tamamen doldursa bile sistem servisleri çalışmaya devam edebilir.</p>
+<div class="code-block" data-kind="command"><div class="code-label"><span>df çıktısında %5 reserve farkı</span><button type="button" data-copy>Kopyala</button></div><pre><code>df -hT /data</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span></div><pre><code>Filesystem     Type  Size  <mark class="metric metric-u">Used</mark>  <mark class="metric metric-u">Avail</mark> Use% Mounted on
+/dev/vdb1      ext4   98G   <mark class="metric metric-u">45G</mark>    <mark class="metric metric-u">48G</mark>  49% /data</code></pre></div>
+<p><code>Used (45G) + Avail (48G) = 93G</code> görünür; <code>Size</code> ile aradaki <strong>5 GiB</strong> <code>root</code> için ayrılan alandır. Burada şunu da fark ediyoruz: 100 GiB’lık bölüm <code>Size</code> sütununda 98G görünüyor. Aradaki yaklaşık 2 GiB’ı inode tabloları ve journal gibi metadata kullanır.</p>
+<p>Disk boyutu büyüdükçe %5 çok büyük bir alana karşılık gelir: <strong>2 TB</strong> bir diskte %5 yaklaşık <strong>100 GB</strong> eder. Bence ayrı data disklerinde bu oranı küçültmek mantıklı; problem anında hızlı yer kazanmak için de düşürülebilir.</p>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Ayrılan alanı görme ve geri alma (veri disklerinde)</span><button type="button" data-copy>Kopyala</button></div><pre><code># Ayrılan blok sayısını görmek için
+tune2fs -l /dev/vdb1 | grep -E 'Block count|Reserved block count|Block size'
+
+# Hızlı yer kazanmak için reserve oranını %1'e düşürmek (2 TB diskte ~80 GB alan açar)
+tune2fs -m 1 /dev/vdb1
+
+# Gerekirse varsayılan %5'e geri alınabilir
+tune2fs -m 5 /dev/vdb1</code></pre></div>
+<p class="note"><strong>Uyarı:</strong> <code>/</code> (root) dosya sisteminde oranı <code>%0</code> yapmak önerilmez; disk dolduğunda sistem servisleri ve SSH yazamaz hale gelebilir. <code>%0</code> veya <code>%1</code> ayarı ayrı veri disklerinde düşünülebilir.</p>
+<details class="ps"><summary><strong>Ekstra bilgi:</strong> tune2fs alanları, boyut hesabı ve block size önemi</summary><div class="ps-body">
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>tune2fs -l örnek çıktısı · temsili</span></div><pre><code><mark class="metric metric-u">Block count:</mark>              26214400
+<mark class="metric metric-s">Reserved block count:</mark>     1310720
+<mark class="metric metric-u">Block size:</mark>               4096</code></pre></div>
+<ul>
+<li><strong>Toplam bölüm boyutu:</strong> <code>Block count × Block size</code> → <code>26.214.400 × 4.096 byte = 100 GiB</code>.</li>
+<li><strong>Ayrılan (reserve) alan:</strong> <code>Reserved block count × Block size</code> → <code>1.310.720 × 4.096 byte = 5 GiB</code>.</li>
+<li><strong>Reserve oranı (%):</strong> <code>(Reserved block count / Block count) × 100</code> → <code>(1.310.720 / 26.214.400) × 100 = %5</code>.</li>
+</ul>
+<p><strong>Block size neden önemlidir?</strong></p>
+<ul>
+<li><strong>En küçük kaplama birimi:</strong> Disk alanı byte olarak değil, <code>Block size</code> (varsayılan <strong>4096 byte / 4 KiB</strong>) parçalarıyla ayrılır. 100 byte’lık bir dosya bile diskte en az 1 blok (4 KiB) yer kaplar; milyonlarca küçük dosyada alan hızla tükenebilir.</li>
+<li><strong>RAM ve donanım uyumu:</strong> x86_64’te Linux <code>RAM page</code> boyutu 4 KiB’dır. Modern disklerin fiziksel sektörü de 4 KiB olur; ancak birçok disk dışarıya 512 byte logical sektör gösterir (512e). Bunu <code>lsblk -o NAME,PHY-SEC,LOG-SEC</code> ile görebiliriz. <code>Block size = 4096</code> olduğunda bir blok tek fiziksel sektöre ve tek page’e denk gelir.</li>
+</ul>
+</div></details>
+<h3>3 · Normal yazma neden hızlı döner, fsync neden bekler?</h3>
+<p>Bir kurye örneği düşünelim: <code>write()</code> paketi kapıya bırakıp gitmektir, <code>fsync()</code> ise teslimat imzası alana kadar kapıda beklemektir.</p>
+<p>Uygulama <code>write()</code> yaptığında Linux veriyi hemen diske yazmaz. Önce RAM’deki <strong>page cache</strong>’e koyar ve uygulamaya “tamam” der. Kernel bu kirli (dirty) sayfaları arka planda diske gönderir.</p>
+<p>Ancak database gibi sistemler veriyi garantiye almak için <code>fsync()</code> çağırır. Bu çağrı, veri gerçekten diske yazılana kadar process’i bekletir. Disk queue’su doluysa bu bekleme doğrudan uygulama latency’sine yansır.</p>
+<p class="note"><strong>Not:</strong> PostgreSQL, MySQL (InnoDB), Oracle ve MSSQL varsayılan ayarlarda commit sırasında <strong>transaction log</strong> (WAL / redo log) verisi kalıcı depolamaya inene kadar bekler. Bunu <code>fsync()</code> veya <code>O_DSYNC</code> / <code>O_DIRECT</code> gibi eşdeğer bir yolla yaparlar. Disk queue doluysa bu bekleme doğrudan commit latency’sine yansır.</p>
+<p>Farkı küçük bir denemeyle görebiliriz: aynı 256 MiB dosyayı önce <code>fsync</code> olmadan, sonra <code>conv=fsync</code> ile yazarız. <code>/tmp</code> bazı sistemlerde RAM üzerinde (<code>tmpfs</code>) çalıştığı için denemeyi gerçek bir disk alanında (<code>/data</code>) yapıyoruz. Aradaki <code>sync</code>, ilk denemenin kirli sayfalarının ikinci ölçüme karışmasını önler.</p>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Page cache vs fsync · dd ile karşılaştırma</span><button type="button" data-copy>Kopyala</button></div><pre><code># 1) Page cache'e yazar, hemen döner
+dd if=/dev/zero of=/data/test.bin bs=1M count=256
+
+# İlk denemenin kirli sayfalarını diske indir
+sync
+
+# 2) Veri diske gerçekten yazılana kadar bekler
+dd if=/dev/zero of=/data/test.bin bs=1M count=256 <mark class="metric metric-s">conv=fsync</mark>
+
+# Testten sonra temizle
+rm -f /data/test.bin</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span><span class="output-color-key"><span class="use-chip u">Page cache</span><span class="use-chip s">fsync beklemesi</span></span></div><pre><code># 1) Normal write() — yalnızca RAM (page cache) hızı
+256+0 records in
+256+0 records out
+268435456 bytes (268 MB, 256 MiB) copied, <mark class="metric metric-u">0.192517 s, 1.4 GB/s</mark>
+
+# 2) <mark class="metric metric-s">conv=fsync</mark> — veri diske inene kadar bekler
+256+0 records in
+256+0 records out
+268435456 bytes (268 MB, 256 MiB) copied, <mark class="metric metric-s">1.94565 s, 138 MB/s</mark></code></pre></div>
+<p>İlk komut RAM hızında (1,4 GB/s, ~0,19 sn) biter, çünkü veri henüz diske inmemiştir. İkinci komut veri diske yazılana kadar bekler. 138 MB/s değeri bu cihazın sıralı yazma hızına yakın bir değerdir.</p>
+<h3>4 · await neyi ölçer?</h3>
+<p><code>iostat</code> içindeki <code>r_await</code> ve <code>w_await</code> yalnızca diskin çalışma süresini vermez. Kapıda sıra bekleme süresi (queue beklemesi) ile görevlinin paketi rafa koyma veya raftan alma süresinin (disk işlem süresi) toplamını milisaniye (ms) cinsinden gösterir: <code>await = queue beklemesi + disk işlem süresi</code>.</p>
+<h3>5 · Modern SSD ve NVMe’de %util neden yanıltır?</h3>
+<p>Tek kapılı bir depoda (HDD) görevli bir pakete bakarken kapı %100 meşgul görünür. Ama 8 kapılı bir depoda (NVMe) 1 kapı doluysa 7 kapı boştur. <code>%util</code> sayacı yalnız “en az bir iş var mı?” diye sorar; bu yüzden tek paralel istek bile <code>%util</code> değerini %100 gösterebilir.</p>
+<h3>6 · İleri kontrol araçları</h3>
+<ul>
+<li><strong>Canlı I/O izleme:</strong> <code>iotop -o</code> o an disk okuyan/yazan process’leri canlı sıralar.</li>
+<li><strong>Küçük dosya dizini bulma:</strong> Inode dolduğunda hangi klasörde çok dosya olduğunu <code>du --inodes -xd 3 /var | sort -rn | head -n 10</code> ile görebiliriz.</li>
+<li><strong>I/O önceliği sınırlama:</strong> Backup gibi işleri yavaşlatmak için <code>ionice -c3</code> veya <code>rsync --bwlimit</code> kullanılabilir.</li>
+<li><strong>Donanım sağlığı:</strong> SATA/SAS disklerde <code>smartctl -a /dev/sda</code>, NVMe disklerde <code>nvme smart-log /dev/nvme0</code> okunur.</li>
+</ul>
+</div></details>
+
+<aside class="callout memory-note"><strong>Disk sorunu nasıl ayrılır?</strong><ol>
+<li>Uygulama “disk dolu” hatası veriyorsa ilk olarak <code>df -hT</code>, hemen ardından <code>df -i</code> okunur. Yer varken inode bitmiş olabilir (Case A).</li>
+<li><code>df</code> %100 diyor ama dosyalar bu kadar yer kaplamıyorsa silinmiş ama açık tutulan bir dosya olabilir (Case E).</li>
+<li>Sistem yavaşsa <code>iostat -xz -y 1 5</code> ile <code>await</code> ve <code>aqu-sz</code> değerlerine bakarız. Yükseliyorsa <code>pidstat -d 1 5</code> yükü kimin ürettiğini gösterir (Case B).</li>
+<li><code>%util</code> yüksek ama <code>await</code> düşük ve PSI sıfırsa büyük ihtimalle paralel queue etkisini görüyoruz (Case C).</li>
+<li>Disk hızı normal ama yazmalar hata veriyorsa <code>dmesg -T</code> içindeki hardware ve dosya sistemi hatalarına bakarız (Case D).</li>
+</ol></aside>
+</section>
+
+<section id="problemler"><h2>En çok karşılaşılan 5 problem</h2>
+<p>“Diskte sorun var” alarmı beş farklı yerden gelebilir:</p>
+<ol>
+<li><strong>Etiket tükenmesi (Inode exhaustion).</strong> Disk %55 doludur ama yeni dosya açılamaz. Milyonlarca küçük session, log veya cache dosyası tüm inode’ları tüketmiştir. <a href="#case-a">Case A</a></li>
+<li><strong>Komşu gürültüsü (I/O saturation).</strong> Backup veya toplu kopyalama diski doyurur. Uygulamanın küçük yazma istekleri uzun kuyruğun arkasında bekler. <a href="#case-b">Case B</a></li>
+<li><strong>Sahte %100 alarmı (NVMe %util yanılsaması).</strong> Monitoring “disk %100 busy” der ama latency 1 ms altındadır. Tek istek bile sayacı %100 gösterir. <a href="#case-c">Case C</a></li>
+<li><strong>Donanım hatası ve kilitlenme (I/O error).</strong> Disk arızası veya bağlantı kopması yüzünden kernel veri kaybını önlemek için dosya sistemini <code>read-only</code> yapar. <a href="#case-d">Case D</a></li>
+<li><strong>Görünmeyen dolu alan (silinmiş ama açık dosya).</strong> <code>df</code> %100 der, <code>du</code> yarısını bile bulamaz. Silinen dosya bir process açık tuttuğu için yer kaplamaya devam eder. <a href="#case-e">Case E</a></li>
+</ol></section>
+
+<details class="ps" open id="rota"><summary><strong>Belirti rotası:</strong> hangi case’e gitmeliyim?</summary><div class="ps-body"><table><thead><tr><th>Belirti</th><th>Case</th><th>İlk ayrım</th></tr></thead><tbody>
+<tr><td><code>No space left on device</code> hatası, <code>df -h</code> boş</td><td>A · Inode tükenmesi</td><td><code>df -hT</code> ve <code>df -i</code></td></tr>
+<tr><td>Backup veya cron sırasında API latency artıyor</td><td>B · I/O saturation</td><td><code>iostat -xz</code>, <code>pidstat -d</code>, PSI</td></tr>
+<tr><td><code>%util</code> %100 görünüyor ama sistem hızlı</td><td>C · %util yanılsaması</td><td><code>r_await</code>, <code>w_await</code> ve PSI</td></tr>
+<tr><td>Yazma işlemleri fail oluyor, dosya sistemi salt okunur</td><td>D · Hardware I/O error</td><td><code>dmesg -T</code> ve <code>findmnt</code></td></tr>
+<tr><td><code>df</code> %100, <code>du</code> toplamı çok daha küçük</td><td>E · Silinmiş ama açık dosya</td><td><code>du -shx</code> ve <code>lsof +aL1</code></td></tr>
+</tbody></table></div></details>
+
+<aside class="callout editorial-note" role="note"><strong>Bağımsız case’ler</strong><p>Her case ayrı bir örnek olaydır. Belirtiye uyan case’ten başlamak yeterli. Senaryolar, aygıt adları, PID’ler ve çıktılar temsilidir; gerçek bir incident değildir.</p></aside>
+
+<div class="use-overview" id="use-esleme"><h3>USE, disk için nasıl kullanılıyor?</h3>
+<p>USE, her kaynak için üç ayrı soruyu sorar. U, S ve E sıralı adımlar değildir.</p>
+<dl>
+<div><dt>U · Utilization</dt><dd>Disk alanı, inode doluluğu ve cihazın meşgul olduğu zaman payını (<code>%util</code>) ölçeriz.</dd></div>
+<div><dt>S · Saturation</dt><dd>Kuyrukta bekleyen işleri (<code>aqu-sz</code>), tamamlanma süresini (<code>await</code>) ve PSI beklemesini ölçeriz.</dd></div>
+<div><dt>E · Errors</dt><dd>Kernel log’undaki I/O hatalarını, timeout’ları ve read-only geçişlerini ararız.</dd></div>
+</dl>
+<p>Çıktılarda <mark class="metric metric-u">U alanları cyan</mark>, <mark class="metric metric-s">S alanları mor</mark>, <mark class="metric metric-e">E alanları coral</mark> renktedir.</p></div>
+
+<aside class="callout editorial-note" role="note"><strong>Komutları kullanmadan önce</strong><p>Case adımlarındaki komutlar yalnız okur. Komutlar script değildir; her biri tek tek çalıştırılır ve çıktısı okunur. Dosya silen veya ayar değiştiren komutlar yalnız “Ek bilgi” ve “Çözüm önerisi” kutularındadır. Bunları ölçümden sonra ve geri alma yolunu bilerek düşünüyoruz.</p></aside>
+
+<section id="case-a"><div class="case-heading"><strong>Case A · “Disk boş ama yeni dosya yazamıyorum”</strong><p>Inode exhaustion · <code>disk-lab-a</code> · <code>No space left on device</code></p></div>
+<div class="scenario"><div class="scenario-label">Temsili senaryo · uygulama ve cron logları yazılamıyor</div><div class="scenario-body"><p>Uygulama “No space left on device” hatası veriyor. İlk bakışta disk kapasitesi yarı yarıya boş görünüyor.</p><p>Linux dosya sisteminde her dosya için bir <code>inode</code> gerekir. Bu yüzden kapasiteyi hem byte hem inode olarak okuruz.</p></div></div>
+<figure class="memory-art"><video src="muninn/video/disk-case-a.mp4" poster="muninn/img/disk-case-a.jpg" autoplay loop muted playsinline preload="auto" aria-label="Yelekli karga etiket tabancasıyla küçük bir koliyi etiketlemek istiyor; tabancadan etiket çıkmıyor, rulo boş. Rafta bol yer var, yanında etiketli küçük koli yığını duruyor"></video><figcaption>Rafta yer var, etiket rulosu biter.</figcaption></figure>
+<details class="ps concepts" open><summary><strong>Önce kavramlar:</strong> blok alanı ve inode farkı</summary><div class="ps-body">
+<p><strong>Blok alanı.</strong> Dosyanın içindeki verinin kapladığı yerdir (GB/GiB). Büyük video veya log dosyaları bunu doldurur.</p>
+<p><strong>Inode.</strong> Dosyanın adı dışındaki etiketidir (izinler, sahip, disk adresi). Çok sayıda 1 KB’lık dosya blok alanını doldurmaz ama milyonlarca etiketi tüketir. Etiket rulosu bitince yeni dosya açılamaz.</p>
+</div></details>
+<h3>1 · Dosya sisteminde gerçekten boş yer var mı?</h3>
+<figure class="mu-scene" data-scene="ioa0"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane" data-v="55"><span>Use% (/)</span><div class="bar"><i></i></div><span>%55</span></div><div class="mu-lane" data-v="43"><span>Avail</span><div class="bar"><i></i></div><span>34 GiB</span></div></div><div class="mu-cap">df -hT · temsili değerler</div></div></figure>
+<p>İlk olarak dosya sisteminde gerçekten boş yer olup olmadığına bakarız.</p>
+<div class="command-example" data-use="U"><div class="use-mapping"><div class="use-resource">Dosya sistemi kapasitesi</div><div class="use-item"><span class="use-chip u">U</span><div><strong>Utilization</strong><p>Kullanılan ve boş byte alanı.</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Disk alanı</span><button type="button" data-copy>Kopyala</button></div><pre><code>df -hT</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span><span class="output-color-key"><span class="use-chip u">U · Utilization</span></span></div><pre><code>Filesystem     Type  <mark class="metric metric-u">Size</mark>  <mark class="metric metric-u">Used</mark> <mark class="metric metric-u">Avail</mark> <mark class="metric metric-u">Use%</mark> Mounted on
+/dev/vda2      ext4   <mark class="metric metric-u">79G</mark>   <mark class="metric metric-u">41G</mark>   <mark class="metric metric-u">34G</mark>  <mark class="metric metric-u">55%</mark> /</code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> <code>/</code> bölümü %55 dolu ve 34 GiB boş yer var. Bu bulgu, sorunun byte kapasitesinde olmadığına işaret ediyor.<span class="load-reading"><strong>Yanlış pozitif:</strong> <code>df -hT</code> tüm mount noktalarını listeler. Hatayı veren yol başka bir mount altındaysa (<code>/var</code>, <code>/data</code>) o satıra bakmak gerekir; <code>df -hT /yol</code> doğrudan ilgili dosya sistemini gösterir.</span><span class="load-reading"><strong>Dallanma:</strong> <code>Use%</code> %100 olsaydı sorun byte kapasitesinde olurdu. O durumda <code>du</code> toplamı da <code>df</code> ile uyuşmuyorsa <a href="#case-e">Case E</a>’ye geçeriz.</span><span class="load-reading"><strong>Sıradaki adım:</strong> Şimdi şuna bakalım: boş yer varken yazma hatası alıyorsak inode sayısı tükenmiş olabilir.</span></p></div>
+
+<h3>2 · Inode’lar tükendi mi?</h3>
+<figure class="mu-scene" data-scene="ioa1"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane" data-v="55"><span>Alan (df -h)</span><div class="bar"><i></i></div><span>%55</span></div><div class="mu-lane hot" data-v="100"><span>Inode (df -i)</span><div class="bar"><i></i></div><span>%100</span></div></div><div class="mu-cap">df -hT ve df -i · temsili değerler</div></div></figure>
+<p><code>df -i</code> her dosya sistemindeki toplam ve kullanılan inode sayısını gösterir.</p>
+<div class="command-example" data-use="U"><div class="use-mapping"><div class="use-resource">Inode kapasitesi</div><div class="use-item"><span class="use-chip u">U</span><div><strong>Utilization</strong><p>Kullanılan inode yüzdesi (<code>IUse%</code>).</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Inode durumu</span><button type="button" data-copy>Kopyala</button></div><pre><code>df -i</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span><span class="output-color-key"><span class="use-chip u">U · Utilization</span></span></div><pre><code>Filesystem      <mark class="metric metric-u">Inodes</mark>   <mark class="metric metric-u">IUsed</mark> <mark class="metric metric-u">IFree</mark> <mark class="metric metric-u">IUse%</mark> Mounted on
+/dev/vda2      <mark class="metric metric-u">5242880</mark> <mark class="metric metric-u">5242880</mark>     <mark class="metric metric-u">0</mark>  <mark class="metric metric-u">100%</mark> /</code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> <code>IFree</code> sıfır, <code>IUse%</code> %100. 5,2 milyon inode’un tamamı kullanılmış. Bu durumda sistem yeni bir dosya oluşturamaz; <code>No space left on device</code> hatası buradan geliyor gibi görünüyor.<span class="load-reading"><strong>Yanlış pozitif:</strong> Bazı dosya sistemleri (ör. <code>btrfs</code>) inode’u dinamik ayırır ve <code>df -i</code> anlamlı sayı göstermeyebilir. Bu değerlendirme ext4 gibi sabit inode tablolu dosya sistemleri için geçerlidir.</span><span class="load-reading"><strong>Dallanma:</strong> <code>IUse%</code> düşük olsaydı inode tükenmesi elenirdi. Yer ve inode varken yazma hatası alıyorsak dosya sistemi read-only olmuş olabilir; <a href="#case-d">Case D</a>’ye bakarız.</span><span class="load-reading"><strong>Sıradaki adım:</strong> Şimdi şuna bakalım: bu kadar inode’u hangi dizin tüketiyor? Aşağıdaki kutu dizini bulmayı ve temizliği anlatıyor.</span></p></div>
+
+<details class="ps"><summary><strong>Ek bilgi:</strong> inode tükendiğinde ne yapılabilir?</summary><div class="ps-body">
+<p>Büyük tek bir dosyayı silmek yalnızca <strong>1 inode</strong> açar ve sorunu çözmez. Önce milyonlarca küçük dosyayı üreten dizini bulmak gerekir:</p>
+<div class="code-block" data-kind="command"><div class="code-label"><span>1 · Küçük dosya biriktiren dizini bulma</span><button type="button" data-copy>Kopyala</button></div><pre><code>du --inodes -xd 3 /var | sort -rn | head -n 10</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili · seçilmiş satırlar</span></div><pre><code>4985210 /var
+4890412 /var/lib
+4890120 /var/lib/php
+4890115 /var/lib/php/sessions
+  61230 /var/cache
+  18420 /var/log</code></pre></div>
+<p>Çıktıda <code>/var/lib/php/sessions</code> tek başına 4,89 milyon inode tutuyor. Silmeden önce kaç dosyanın etkileneceğini sayarız; sonra eski session dosyalarını temizleriz:</p>
+<div class="code-block" data-kind="command"><div class="code-label"><span>2 · Önce sayma, sonra 7 günden eski session’ları temizleme</span><button type="button" data-copy>Kopyala</button></div><pre><code># Etkilenecek dosya sayısı
+find /var/lib/php/sessions -type f -mtime +7 | wc -l
+
+# Temizlik (milyonlarca dosyada dakikalar sürebilir)
+find /var/lib/php/sessions -type f -mtime +7 -delete</code></pre></div>
+<ul>
+<li><strong>Neden birikti?</strong> Debian/Ubuntu PHP paketlerinde session temizliğini PHP’nin kendisi değil, <code>phpsessionclean</code> cron işi veya systemd timer’ı yapar. Bu iş çalışmıyorsa dosyalar birikir. Kendi dağıtımınızda <code>systemctl list-timers | grep -i php</code> ile kontrol edebilirsiniz.</li>
+<li><strong>Silindiği halde inode düşmüyorsa:</strong> Bir process dosyayı hâlâ açık tutuyor olabilir. Bu durum <a href="#case-e">Case E</a>’de ayrıntılı anlatılıyor.</li>
+<li><strong>Kalıcı önlem:</strong> ext4’ün inode sayısı format sırasında belirlenir; aynı boyutta sonradan artırılamaz. <code>resize2fs</code> ile büyütülen dosya sistemine orantılı yeni inode eklenir. Format sırasında <code>mkfs.ext4 -i</code> (bytes-per-inode) veya <code>-N</code> ile daha çok inode istenebilir. XFS ise inode’ları ihtiyaç oldukça ayırır.</li>
+</ul>
+<table><thead><tr><th>Özellik</th><th>ext4</th><th>XFS</th></tr></thead><tbody>
+<tr><td>Inode yönetimi</td><td>Formatta sabitlenir; yalnız dosya sistemi büyütülünce artar</td><td>İhtiyaç oldukça ayrılır; üst sınır <code>imaxpct</code> (varsayılan 1 TB altı %25)</td></tr>
+<tr><td>Inode tükenme riski</td><td>Küçük dosya çoksa yüksek</td><td>Düşük; ama boş alan çok parçalıysa yeni inode ayrılamayabilir</td></tr>
+<tr><td>Boyut küçültme (shrink)</td><td>Destekler (<code>resize2fs</code>, unmount gerekir)</td><td>Desteklemez (yalnız büyütülür)</td></tr>
+</tbody></table>
+</div></details>
+
+<div class="callout"><strong>Sonuç ve karar kuralı</strong><ul>
+<li><strong>Sorun ne?</strong> Disk alanı boş ama küçük dosyalar (bu örnekte temizlenmeyen PHP session’ları) inode tablosunu doldurmuş görünüyor.</li>
+<li><strong>Ne yapılabilir?</strong> Büyük dosyaları silmek işe yaramaz. Küçük dosyaları üreten dizin temizlenir ve onları silmesi gereken iş (cron, timer, log/cache rotasyonu) düzeltilir.</li>
+</ul></div>
+</section>
+
+<section id="case-b"><div class="case-heading"><strong>Case B · Backup sırasında API yavaşlıyor</strong><p>I/O saturation · <code>disk-lab-b</code> · <code>rsync</code> ve <code>app-worker</code></p></div>
+<div class="scenario"><div class="scenario-label">Temsili senaryo · gece backup başladığında uygulama timeout veriyor</div><div class="scenario-body"><p>Gece 02:00’de <code>rsync</code>, <code>/data</code> dizinini uzak backup host’una kopyalamaya başlıyor. Diskte yer ve inode bol, CPU rahat, ama API yazma istekleri yaklaşık 20 kat yavaşlıyor.</p><p>Burada üç komutla ilerliyoruz: cihaz sırasını görmek için <code>iostat</code>, yükü üreteni bulmak için <code>pidstat</code>, bekleme etkisini doğrulamak için PSI.</p></div></div>
+<figure class="memory-art"><video src="muninn/video/disk-case-b.mp4" poster="muninn/img/disk-case-b.jpg" autoplay loop muted playsinline preload="auto" aria-label="Yelekli karga elinde küçük bir zarfla bekliyor; arkasında büyük koliler bant üstünde art arda kapıya giriyor, karga ayağıyla sabırsızca yere vuruyor"></video><figcaption>Büyük koliler önde, küçük zarf sırada bekler.</figcaption></figure>
+<details class="ps concepts" open><summary><strong>Önce kavramlar:</strong> await, aqu-sz ve %util</summary><div class="ps-body">
+<p><strong>r_await / w_await.</strong> Bir okuma veya yazma isteğinin sıraya girmesinden tamamlanmasına kadar geçen ortalama süredir (ms).</p>
+<p><strong>aqu-sz.</strong> Ortalama queue uzunluğudur. Cihazda aynı anda bekleyen ve işlenen ortalama istek sayısını gösterir.</p>
+<p><strong>%util.</strong> Cihazın en az bir istekle meşgul olduğu zaman payıdır.</p>
+</div></details>
+
+<h3>1 · Disk meşgul mü ve sıra uzuyor mu?</h3>
+<figure class="mu-scene" data-scene="iob1"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane hot" data-v="99"><span>%util</span><div class="bar"><i></i></div><span>98,6%</span></div><div class="mu-lane hot" data-v="80"><span>w_await</span><div class="bar"><i></i></div><span>35,0 ms</span></div><div class="mu-lane" data-v="65"><span>aqu-sz</span><div class="bar"><i></i></div><span>11,6</span></div></div><div class="mu-cap">iostat -xz -y 1 5 · temsili değerler</div></div></figure>
+<p><code>iostat -xz -y 1 5</code> komutu her saniye cihaz istatistiklerini yazar. <code>-y</code> ilk satırdaki boot’tan beri ortalamayı atlar, yalnız canlı farkı gösterir.</p>
+<div class="command-example" data-use="U S"><div class="use-mapping"><div class="use-resource">Cihaz I/O latency ve queue</div><div class="use-item"><span class="use-chip u">U</span><div><strong>Utilization</strong><p><code>%util</code>, cihazın meşgul olduğu zaman yüzdesi.</p></div></div><div class="use-item"><span class="use-chip s">S</span><div><strong>Saturation</strong><p><code>r_await</code>, <code>w_await</code> ve <code>aqu-sz</code>.</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Backup öncesi ve sırası karşılaştırması</span><button type="button" data-copy>Kopyala</button></div><pre><code>iostat -xz -y 1 5</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Backup öncesi · temsili · seçilmiş sütunlar</span><span class="output-color-key"><span class="use-chip u">U · Utilization</span><span class="use-chip s">S · Saturation</span></span></div><pre><code>Device  r/s    rkB/s <mark class="metric metric-s">r_await</mark>  w/s  wkB/s <mark class="metric metric-s">w_await</mark> <mark class="metric metric-s">aqu-sz</mark> <mark class="metric metric-u">%util</mark>
+vda    60.0   1900.0    <mark class="metric metric-s">1.20</mark> 140.0 3400.0    <mark class="metric metric-s">1.80</mark>   <mark class="metric metric-s">0.32</mark> <mark class="metric metric-u">12.00</mark></code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Backup sırasında · temsili · seçilmiş sütunlar</span><span class="output-color-key"><span class="use-chip u">U · Utilization</span><span class="use-chip s">S · Saturation</span></span></div><pre><code>Device  r/s    rkB/s <mark class="metric metric-s">r_await</mark>  w/s  wkB/s <mark class="metric metric-s">w_await</mark> <mark class="metric metric-s">aqu-sz</mark> <mark class="metric metric-u">%util</mark>
+vda   400.0 102400.0   <mark class="metric metric-s">22.00</mark>  80.0 3200.0   <mark class="metric metric-s">35.00</mark>  <mark class="metric metric-s">11.60</mark> <mark class="metric metric-u">98.60</mark></code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> Okuma hızı 100 MiB/s seviyesine çıkmış (<code>rkB/s</code> 102400). <code>%util</code> %98,6, <code>aqu-sz</code> 11,6. Uygulama yalnızca ~3,1 MiB/s yazıyor ama <code>w_await</code> 1,8 ms’den 35 ms’ye çıkmış. Sayılar kendi içinde tutarlı: <code>400 × 22 ms + 80 × 35 ms = 11.600 ms</code>, saniyeye bölünce <code>aqu-sz</code> 11,6 eder.<span class="load-reading"><strong>Yanlış pozitif:</strong> Tek bir saniyelik örnek anlık bir patlama olabilir. Beş örneğin hepsinde aynı tablo varsa ve backup öncesi değerlerle fark bu kadar büyükse bulgu güçlenir.</span><span class="load-reading"><strong>Dallanma:</strong> <code>await</code> düşük kalsaydı disk tarafı elenirdi; yavaşlığı CPU veya ağ tarafında arardık (sondaki “Bulgu farklı olsaydı” tablosu).</span><span class="load-reading"><strong>Sıradaki adım:</strong> Şimdi şuna bakalım: disk doymuş (saturated) görünüyor. Bu 100 MiB/s okumayı hangi process yapıyor?</span></p></div>
+
+<h3>2 · I/O yükünü hangi process üretiyor?</h3>
+<figure class="mu-scene" data-scene="iob2"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane hot" data-v="100"><span>rsync (read)</span><div class="bar"><i></i></div><span>~100 MiB/s</span></div><div class="mu-lane" data-v="4"><span>app-worker (write)</span><div class="bar"><i></i></div><span>3,1 MiB/s</span></div></div><div class="mu-cap">pidstat -d 1 5 · temsili değerler</div></div></figure>
+<p><code>iostat</code> cihaz toplamını verir. <code>pidstat -d 1 5</code> aynı yükü process bazında ayırır.</p>
+<div class="command-example" data-use="context"><div class="use-mapping"><div class="use-resource">Process bazlı disk I/O</div><div class="use-context-row"><strong>Bağlam</strong><p>Her process’in saniyelik okuma (<code>kB_rd/s</code>) ve yazma (<code>kB_wr/s</code>) hızını ve block I/O beklemesini (<code>iodelay</code>) gösterir.</p></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Process I/O sıralaması</span><button type="button" data-copy>Kopyala</button></div><pre><code>pidstat -d 1 5</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili · seçilmiş satırlar</span></div><pre><code>02:04:11      UID       PID   kB_rd/s   kB_wr/s kB_ccwr/s iodelay  Command
+02:04:12        0      8421 102200.00      0.00      0.00      85  rsync
+02:04:12     1000      1234    200.00   3200.00      0.00      31  app-worker</code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> <code>rsync</code> okumanın neredeyse tamamını yapıyor (102200 kB/s ≈ 100 MiB/s). Yazdığı bir şey yok, çünkü hedef uzak host. <code>app-worker</code> yalnız 3200 kB/s (~3,1 MiB/s) yazıyor ama <code>iodelay</code> değeri (clock tick cinsinden block I/O beklemesi) onun da beklediğini gösteriyor. İki satırın toplamı <code>iostat</code> ile uyuşuyor: 102200 + 200 = 102400 kB/s okuma.<span class="load-reading"><strong>Yanlış pozitif:</strong> <code>pidstat</code> yalnız örnekleme aralığında I/O yapan process’leri gösterir. Kısa ömürlü işler (ör. her dakika çalışan bir cron) satır arasında kaybolabilir; bu durumda <code>iotop -o</code> da canlı bakmaya yardım eder.</span><span class="load-reading"><strong>Dallanma:</strong> Yük tek bir process’te değil, çok sayıda process’e dağılmış olsaydı tek bir “suçlu” aramak yerine iş zamanlamasına (cron, batch pencereleri) bakardık.</span><span class="load-reading"><strong>Sıradaki adım:</strong> Şimdi şuna bakalım: bu bekleme task’lara ne kadar süre kaybettiriyor? Bunu PSI ile görürüz.</span></p></div>
+
+<h3>3 · Task’lar I/O yüzünden bekliyor mu?</h3>
+<figure class="mu-scene" data-scene="iob3"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane hot" data-v="50"><span>PSI some avg10</span><div class="bar"><i></i></div><span>%24,5</span></div><div class="mu-lane" data-v="25"><span>PSI full avg10</span><div class="bar"><i></i></div><span>%11,2</span></div></div><div class="mu-cap">/proc/pressure/io · temsili değerler</div></div></figure>
+<p>Disk meşgul olsa bile iş yalnız arka planda kalıyorsa uygulama etkilenmeyebilir. PSI, task’ların I/O yüzünden ne kadar süre beklediğini gösterir.</p>
+<div class="command-example" data-use="S"><div class="use-mapping"><div class="use-resource">I/O Pressure Stall Information</div><div class="use-item"><span class="use-chip s">S</span><div><strong>Saturation</strong><p>Task’ların I/O yüzünden durakladığı zaman yüzdesi.</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>I/O PSI</span><button type="button" data-copy>Kopyala</button></div><pre><code>cat /proc/pressure/io</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span><span class="output-color-key"><span class="use-chip s">S · Saturation</span></span></div><pre><code>some <mark class="metric metric-s">avg10=24.50</mark> avg60=12.10 avg300=3.40 total=184200000
+full <mark class="metric metric-s">avg10=11.20</mark> avg60=5.80 avg300=1.10 total=83200000</code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> Son 10 saniyenin %24,5’inde en az bir task I/O bekliyor (<code>some</code>). %11,2’sinde ise idle olmayan tüm task’lar aynı anda bekliyor (<code>full</code>). <code>avg10</code> &gt; <code>avg60</code> &gt; <code>avg300</code> sırası baskının yeni başladığını ve arttığını gösteriyor; bu backup’ın başlama saatiyle uyuşuyor.<span class="load-reading"><strong>Yanlış pozitif:</strong> PSI host geneli bir değerdir. Başka bir process’in I/O beklemesi de bu sayıya girer. Hangi process’in beklediğini önceki adımdaki <code>iodelay</code> gösteriyordu.</span><span class="load-reading"><strong>Dallanma:</strong> PSI sıfıra yakın olsaydı disk meşgul olsa bile task’lar beklemiyor demekti; bu durum <a href="#case-c">Case C</a>’ye benzerdi.</span></p></div>
+
+<details class="ps"><summary><strong>Çözüm önerisi · kötü gün dostu:</strong> backup durmadan acil işe öncelik verme</summary><div class="ps-body">
+<p>Backup’ı iptal etmeden canlı uygulamanın öne geçmesi için I/O önceliği veya hız sınırı kullanılabilir. Önce aktif I/O scheduler’a bakarız, çünkü <code>ionice</code> her scheduler’da etkili değildir:</p>
+<div class="code-block" data-kind="command"><div class="code-label"><span>1 · Aktif I/O scheduler</span><button type="button" data-copy>Kopyala</button></div><pre><code>cat /sys/block/vda/queue/scheduler</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span></div><pre><code>[mq-deadline] kyber bfq none</code></pre></div>
+<p>Köşeli parantez içindeki değer aktif scheduler’dır. <code>ionice</code> sınıf ve öncelikleri en net BFQ’da etkilidir. Eski CFQ scheduler kernel 5.0 ile kaldırıldı. <code>mq-deadline</code>’ın I/O önceliğine ne kadar uyduğu kernel sürümüne bağlıdır ve kendi sisteminizde doğrulanmalıdır. <code>none</code> veya <code>kyber</code> ile hız sınırı (<code>--bwlimit</code>) daha öngörülebilir bir yoldur.</p>
+<div class="code-block" data-kind="command"><div class="code-label"><span>2 · Çalışan rsync’in I/O önceliğini düşürme (8421: yukarıdaki pidstat çıktısındaki rsync PID’si)</span><button type="button" data-copy>Kopyala</button></div><pre><code># Dengeli: canlı uygulamanın arkasında kalır ama backup tamamen durmaz (best-effort, en düşük öncelik)
+ionice -c2 -n7 -p 8421
+
+# Sert: yalnız disk boşken I/O yapar (yoğun sunucuda backup’ı durdurabilir)
+ionice -c3 -p 8421
+
+# Geri alma: varsayılan best-effort önceliğe dönüş
+ionice -c2 -n4 -p 8421</code></pre></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>3 · Yeni backup’ı hız sınırıyla başlatma (scheduler’dan bağımsız)</span><button type="button" data-copy>Kopyala</button></div><pre><code>ionice -c2 -n7 rsync --bwlimit=20M -a /data/ backup-lab:/backup/data/</code></pre></div>
+<ul>
+<li><strong>Öncelik farkı:</strong> Öncelik istemeyen process’lerde I/O önceliği CPU nice değerinden türetilir: <code>(nice + 20) / 5</code>. Nice 0 için bu <code>-c2 -n4</code> eder. <code>-c2 -n7</code> backup’ı biraz geri iter; <code>-c3</code> (idle) ise sürekli trafik varsa backup’ı durma noktasına getirebilir.</li>
+<li><strong>Canlı izleme:</strong> <code>iotop -o</code> o an aktif I/O yapan process’leri canlı gösterir.</li>
+</ul>
+</div></details>
+
+<div class="callout"><strong>Sonuç ve karar kuralı</strong><ul>
+<li><strong>Sorun ne?</strong> Bulgular, <code>rsync</code>’in yüksek okuma yüküyle cihaz queue’sunu doldurduğuna işaret ediyor. Uygulamanın küçük yazmaları sırada bekliyor.</li>
+<li><strong>Ne yapılabilir?</strong> Backup’ı iptal etmeden çalışan process <code>ionice -c2 -n7</code> (veya gerekirse <code>-c3</code>) ile geri itilebilir. Ya da <code>--bwlimit</code> / <code>cgroup</code> I/O sınırı ile acil trafiğe yer açılabilir. Kalıcı çözüm için backup penceresi ve hız sınırı birlikte düşünülür.</li>
+</ul></div>
+</section>
+
+<section id="case-c"><div class="case-heading"><strong>Case C · %util %100 ama sistem hızlı</strong><p>NVMe paralel queue yanılsaması · <code>disk-lab-c</code> · <code>nvme0n1</code></p></div>
+<div class="scenario"><div class="scenario-label">Temsili senaryo · monitoring disk %100 busy alarmı üretti</div><div class="scenario-body"><p>NVMe SSD kullanan veritabanı sunucusunda <code>%util</code> sürekli %99–100 görünüyor. Ancak uygulama latency’si normal ve kullanıcı şikâyeti yok.</p><p>Modern disklerde <code>%util</code> tek başına bottleneck kanıtı değildir. Bu yüzden <code>await</code> ve PSI ile birlikte okuruz.</p></div></div>
+<figure class="memory-art"><video src="muninn/video/disk-case-c.mp4?v=2" poster="muninn/img/disk-case-c.jpg?v=2" autoplay loop muted playsinline preload="auto" aria-label="Yelekli karga çay içiyor; sekiz yükleme kapısından yalnız birinin ışığı yanıyor ve oradan koliler geçiyor, duvardaki gösterge en sağda kırmızıda duruyor"></video><figcaption>Bir kapı meşgul, yedisi boş; gösterge yine %100 der.</figcaption></figure>
+
+<h3>1 · %util yüksekken istekler gerçekten bekliyor mu?</h3>
+<figure class="mu-scene" data-scene="ioc1"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane hot" data-v="100"><span>%util</span><div class="bar"><i></i></div><span>99,4%</span></div><div class="mu-lane" data-v="5"><span>r_await</span><div class="bar"><i></i></div><span>0,35 ms</span></div><div class="mu-lane" data-v="2"><span>PSI io</span><div class="bar"><i></i></div><span>0,00%</span></div></div><div class="mu-cap">iostat -xz · temsili değerler</div></div></figure>
+<div class="command-example" data-use="U S"><div class="use-mapping"><div class="use-resource">Paralel I/O ve latency</div><div class="use-item"><span class="use-chip u">U</span><div><strong>Utilization</strong><p><code>%util</code> (tek bir istek bile aktifse artar).</p></div></div><div class="use-item"><span class="use-chip s">S</span><div><strong>Saturation</strong><p><code>r_await</code> ve <code>w_await</code> (ms).</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>NVMe cihaz durumu</span><button type="button" data-copy>Kopyala</button></div><pre><code>iostat -xz -y 1 5</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili · seçilmiş sütunlar</span><span class="output-color-key"><span class="use-chip u">U · Utilization</span><span class="use-chip s">S · Saturation</span></span></div><pre><code>Device   r/s     rkB/s <mark class="metric metric-s">r_await</mark>    w/s    wkB/s <mark class="metric metric-s">w_await</mark> <mark class="metric metric-s">aqu-sz</mark> <mark class="metric metric-u">%util</mark>
+nvme0n1 3200.0 51200.0   <mark class="metric metric-s">0.35</mark> 1800.0  28800.0   <mark class="metric metric-s">0.42</mark>   <mark class="metric metric-s">1.85</mark> <mark class="metric metric-u">99.40</mark></code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> <code>%util</code> %99,4 ama <code>r_await</code> 0,35 ms ve <code>w_await</code> 0,42 ms. İstekler milisaniyenin altında tamamlanıyor. 8 kapılı bir depoda 1 kapı doluysa sayaç yine %100 gösterir; oysa diğer 7 kapı boştur.<span class="load-reading"><strong>Yanlış pozitif:</strong> Düşük ortalama <code>await</code>, nadir ama uzun beklemeleri gizleyebilir. Uygulamada ara ara timeout varsa ortalama yerine dağılıma (ör. uygulama tarafı p99 latency) bakmak gerekir.</span><span class="load-reading"><strong>Dallanma:</strong> <code>await</code> birkaç ms’ye çıksaydı ve <code>aqu-sz</code> büyüseydi gerçek saturation olurdu; <a href="#case-b">Case B</a>’deki adımları izlerdik.</span><span class="load-reading"><strong>Sıradaki adım:</strong> Şimdi şuna bakalım: task’lar gerçekten beklemiyor mu? Bunu PSI ile kesinleştiririz.</span></p></div>
+
+<details class="ps"><summary><strong>Detay:</strong> bu sayılar neden tutarlı (NVMe ve Little’s Law)?</summary><div class="ps-body">
+<ul>
+<li><code>3200 × 0,35 ms + 1800 × 0,42 ms = 1876 ms</code> toplam I/O süresi (1 saniye içine paralel sığar).</li>
+<li><code>1876 ms / 1000 ms = 1,88</code> → çıktıdaki <code>aqu-sz = 1,85</code> değeriyle neredeyse birebir uyuşur.</li>
+<li>Saniyenin her anında en az 1–2 istek aktif kaldığı için <code>%util</code> %99,4 görünür; oysa NVMe’nin paralel queue’ları boştur ve <code>r_await</code> / <code>w_await</code> 1 ms altındadır.</li>
+</ul>
+</div></details>
+
+<h3>2 · Task’lar disk bekliyor mu?</h3>
+<figure class="mu-scene" data-scene="ioc2"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane" data-v="1"><span>PSI some avg10</span><div class="bar"><i></i></div><span>%0,00</span></div><div class="mu-lane" data-v="1"><span>PSI full avg10</span><div class="bar"><i></i></div><span>%0,00</span></div></div><div class="mu-cap">/proc/pressure/io · temsili değerler</div></div></figure>
+<div class="command-example" data-use="S"><div class="use-mapping"><div class="use-resource">I/O beklemesi</div><div class="use-item"><span class="use-chip s">S</span><div><strong>Saturation</strong><p><code>avg10</code> sıfıra yakınsa bekleme yoktur.</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>I/O PSI</span><button type="button" data-copy>Kopyala</button></div><pre><code>cat /proc/pressure/io</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span><span class="output-color-key"><span class="use-chip s">S · Saturation</span></span></div><pre><code><mark class="metric metric-s">some avg10=0.00</mark> avg60=0.02 avg300=0.01 total=14200
+<mark class="metric metric-s">full avg10=0.00</mark> avg60=0.00 avg300=0.00 total=0</code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> PSI sıfır. Bu bulgu, uygulamanın disk beklemediğine işaret ediyor.<span class="load-reading"><strong>Yanlış pozitif:</strong> <code>avg10</code> yalnız son 10 saniyeyi anlatır. Alarm başka bir saatte geldiyse o andaki değeri monitoring geçmişinden okumak gerekir.</span><span class="load-reading"><strong>Dallanma:</strong> PSI <code>some</code> belirgin şekilde yükselseydi <code>%util</code> alarmı gerçek bir beklemeye karşılık gelirdi; Case B’ye geçerdik.</span></p></div>
+
+<div class="callout"><strong>Sonuç ve karar kuralı</strong><ul>
+<li><strong>Sorun ne?</strong> Görünen o ki bir sorun yok. NVMe veya RAID yapılarında <code>%util</code> kapasite sınırını ölçmez.</li>
+<li><strong>Ne yapılabilir?</strong> Bu tür cihazlarda alarm kurallarını <code>%util</code> yerine <code>r_await</code>, <code>w_await</code> ve I/O PSI üzerine kurmak daha doğru sonuç verir.</li>
+</ul></div>
+</section>
+
+<section id="case-d"><div class="case-heading"><strong>Case D · Yazmalar hata veriyor, disk salt okunur</strong><p>Hardware / I/O error · <code>disk-lab-d</code> · <code>sdb</code> · <code>/data</code></p></div>
+<div class="scenario"><div class="scenario-label">Temsili senaryo · uygulama /data altına yazarken Read-only file system hatası alıyor</div><div class="scenario-body"><p>Disk alanı ve inode boş, <code>iostat</code> kuyruğu uzun değil ama uygulama bir anda yazma hatası alıyor.</p><p>Kernel donanım veya bağlantı hatası gördüğünde veri bozulmasın diye dosya sistemini <code>read-only</code> moda çekebilir. İlk kanıt kernel log’undadır.</p></div></div>
+<figure class="memory-art"><video src="muninn/video/disk-case-d.mp4" poster="muninn/img/disk-case-d.jpg" autoplay loop muted playsinline preload="auto" aria-label="Yelekli karga koliyi rafa koymak istiyor; raf çatlak ve asma kilitle kapalı, kırmızı lamba yanıp sönüyor, karga koliyi geri çekiyor"></video><figcaption>Raf çatladı, kilit indi: artık yalnız okunur.</figcaption></figure>
+
+<h3>1 · Kernel log’unda I/O hatası var mı?</h3>
+<figure class="mu-scene" data-scene="iod1"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane hot" data-v="100"><span>I/O errors</span><div class="bar"><i></i></div><span>3 kayıt</span></div><div class="mu-lane hot" data-v="100"><span>Mount state</span><div class="bar"><i></i></div><span>ro (salt okunur)</span></div></div><div class="mu-cap">dmesg -T · temsili kayıtlar</div></div></figure>
+<div class="command-example" data-use="E"><div class="use-mapping"><div class="use-resource">Cihaz ve dosya sistemi hataları</div><div class="use-item"><span class="use-chip e">E</span><div><strong>Errors</strong><p>Kernel tarafından yakalanan disk, kontrolcü ve dosya sistemi hataları.</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Kernel hata kayıtları</span><button type="button" data-copy>Kopyala</button></div><pre><code>dmesg -T | grep -iE 'i/o error|ext4-fs|nvme|read-only'</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span><span class="output-color-key"><span class="use-chip e">E · Errors</span></span></div><pre><code>[Sun Nov 15 03:14:09 2026] <mark class="metric metric-e">blk_update_request: I/O error, dev sdb, sector 48291040 op 0x1:(WRITE)</mark>
+[Sun Nov 15 03:14:09 2026] <mark class="metric metric-e">EXT4-fs error (device sdb1): ext4_journal_check_start:84: Detected aborted journal</mark>
+[Sun Nov 15 03:14:09 2026] <mark class="metric metric-e">EXT4-fs (sdb1): Remounting filesystem read-only</mark></code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> <code>sdb</code> üzerinde yazma hatası (I/O error) oluşmuş. EXT4 journal durmuş ve kernel dosya sistemini korumak için <code>read-only</code> olarak yeniden bağlamış görünüyor.<span class="load-reading"><strong>Yanlış pozitif:</strong> Satırların biçimi kernel sürümüne göre değişir; yeni kernel’larda <code>blk_update_request:</code> öneki olmayabilir. <code>i/o error</code> deseni iki biçimi de yakalar. <code>nvme</code> deseni aynı komutu NVMe host’larda da kullanabilmek için var. Tek seferlik eski bir hata satırı bugünkü sorunun nedeni olmayabilir; zaman damgasını hata saatiyle karşılaştırırız.</span><span class="load-reading"><strong>Dallanma:</strong> Log temiz olsaydı donanım hatası zayıflardı. O durumda dosya sistemi elle <code>ro</code> mount edilmiş olabilir; <code>/etc/fstab</code> ve mount geçmişine bakardık.</span><span class="load-reading"><strong>Sıradaki adım:</strong> Şimdi şuna bakalım: dosya sistemi şu anda gerçekten <code>ro</code> mu?</span></p></div>
+
+<h3>2 · Dosya sistemi gerçekten read-only mi?</h3>
+<figure class="mu-scene" data-scene="iod2"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane hot" data-v="100"><span>Mount (/data)</span><div class="bar"><i></i></div><span>ro</span></div><div class="mu-lane hot" data-v="100"><span>Yazma denemesi</span><div class="bar"><i></i></div><span>EROFS</span></div></div><div class="mu-cap">findmnt · temsili değerler</div></div></figure>
+<p><code>findmnt</code>, kernel’ın o anki mount tablosunu okur. Log satırının söylediğini bugünkü durumla burada doğrularız.</p>
+<div class="command-example" data-use="E"><div class="use-mapping"><div class="use-resource">Mount durumu</div><div class="use-item"><span class="use-chip e">E</span><div><strong>Errors</strong><p>Hata sonrası read-only geçişin mount seçeneklerindeki izi.</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Mount seçenekleri</span><button type="button" data-copy>Kopyala</button></div><pre><code>findmnt -o TARGET,SOURCE,FSTYPE,OPTIONS /data</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span><span class="output-color-key"><span class="use-chip e">E · Errors</span></span></div><pre><code>TARGET SOURCE    FSTYPE OPTIONS
+/data  /dev/sdb1 ext4   <mark class="metric metric-e">ro</mark>,relatime</code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> <code>OPTIONS</code> sütunu <code>ro</code> ile başlıyor. Dosya sistemi şu anda yalnız okunur; uygulamanın <code>Read-only file system</code> hatası buradan geliyor.<span class="load-reading"><strong>Yanlış pozitif:</strong> Hatadan sonra read-only’ye geçiş, ext4’ün hata davranışı ayarına bağlıdır. Bu ayar mount seçeneğinden (<code>errors=remount-ro</code>) veya superblock’tan gelir. Superblock ayarını <code>tune2fs -l /dev/sdb1 | grep -i 'errors behavior'</code> gösterir. <code>continue</code> ayarlı bir sistemde hata olsa bile mount <code>rw</code> kalabilir.</span><span class="load-reading"><strong>Dallanma:</strong> Mount <code>rw</code> görünseydi ve yazma yine hata verseydi, sorunu izin, kota veya uygulama tarafında arardık.</span></p></div>
+
+<details class="ps"><summary><strong>Ek bilgi:</strong> donanım sağlığını doğrulama</summary><div class="ps-body">
+<ul>
+<li><strong>SATA/SAS:</strong> <code>smartctl -a /dev/sdb</code> genel sağlık sonucunu ve sayaçları birlikte gösterir. <code>Reallocated_Sector_Ct</code> ve <code>Current_Pending_Sector</code> artıyorsa disk yüzeyinde sorun olabilir. <code>smartctl -H</code> yalnız genel “PASSED/FAILED” sonucunu verir.</li>
+<li><strong>NVMe:</strong> <code>nvme smart-log /dev/nvme0</code> içindeki <code>critical_warning</code> ve <code>media_errors</code> alanlarına bakılır. Kontrolcü hata geçmişi için <code>nvme error-log /dev/nvme0</code> okunur.</li>
+<li><strong>VM ortamı:</strong> Sanal disklerde (<code>vda</code>, <code>sdb</code>) SMART bilgisi çoğu zaman görünmez. Bu durumda hypervisor veya SAN/storage tarafındaki path ve datastore log’ları asıl kanıttır.</li>
+</ul>
+</div></details>
+
+<div class="callout"><strong>Sonuç ve karar kuralı</strong><ul>
+<li><strong>Sorun ne?</strong> Bu bulgu bir performans bottleneck’ine değil, storage katmanında oluşan bir I/O error’a işaret ediyor.</li>
+<li><strong>Ne yapılabilir?</strong> <code>mount -o remount,rw</code> ile geçmek sorunu gizler ve veri kaybı riskini büyütür. Önce donanım/hypervisor sağlığı ve yedekler doğrulanır. Ardından bakım penceresinde dosya sistemi kontrolü (<code>fsck</code>) planlanır; <code>fsck</code> mount edilmiş dosya sisteminde çalıştırılmaz, önce unmount gerekir.</li>
+</ul></div>
+</section>
+
+<section id="case-e"><div class="case-heading"><strong>Case E · “df %100 diyor, du yarısını bile bulamıyor”</strong><p>Deleted-but-open file · <code>disk-lab-e</code> · <code>/var</code> · <code>(deleted)</code></p></div>
+<div class="scenario"><div class="scenario-label">Temsili senaryo · logrotate sonrası /var doldu, silinen yer geri gelmedi</div><div class="scenario-body"><p>Monitoring <code>/var</code> için %100 alarmı veriyor. Ekip büyük log dosyalarını buluyor; logrotate de eski logu zaten silmiş. Ama <code>df</code> hâlâ %100 gösteriyor.</p><p>Burada şunu hatırlamak işimizi kolaylaştırıyor: bir dosyayı silmek yalnız adını siler. Dosyayı açık tutan bir process varsa veri bloklarını kernel serbest bırakmaz. Depo benzetmesiyle: kutunun adı listeden silinmiş, ama kutu hâlâ yerinde ve bir process ipinden tutuyor. Etiket (inode) da kutuyla birlikte duruyor.</p></div></div>
+<figure class="memory-art"><video src="muninn/video/disk-case-e.mp4" poster="muninn/img/disk-case-e.jpg" autoplay loop muted playsinline preload="auto" aria-label="Yelekli karga adı silinmiş büyük koliyi çıkış kapısına çekmeye çalışıyor; koli duvardaki halkaya iple bağlı ve kımıldamıyor, karga başını kaşıyor"></video><figcaption>Dosyanın adı silindi; process ipi (açık file descriptor) tuttuğu için inode ve bloklar serbest kalmaz.</figcaption></figure>
+
+<h3>1 · Dosya sistemi ne kadar dolu?</h3>
+<figure class="mu-scene" data-scene="ioe1"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane hot" data-v="100"><span>Use% (/var)</span><div class="bar"><i></i></div><span>%100</span></div><div class="mu-lane hot" data-v="0"><span>Avail</span><div class="bar"><i></i></div><span>0</span></div></div><div class="mu-cap">df -hT /var · temsili değerler</div></div></figure>
+<p>İlk olarak alarmın gösterdiği dosya sistemini doğrudan okuruz.</p>
+<div class="command-example" data-use="U"><div class="use-mapping"><div class="use-resource">Dosya sistemi kapasitesi</div><div class="use-item"><span class="use-chip u">U</span><div><strong>Utilization</strong><p>Kernel’ın bu dosya sisteminde dolu saydığı blok alanı.</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>/var dosya sistemi</span><button type="button" data-copy>Kopyala</button></div><pre><code>df -hT /var</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span><span class="output-color-key"><span class="use-chip u">U · Utilization</span></span></div><pre><code>Filesystem     Type  Size  <mark class="metric metric-u">Used</mark> <mark class="metric metric-u">Avail</mark> <mark class="metric metric-u">Use%</mark> Mounted on
+/dev/vdc1      ext4   49G   <mark class="metric metric-u">47G</mark>     <mark class="metric metric-u">0</mark> <mark class="metric metric-u">100%</mark> /var</code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> <code>/var</code> ayrı bir dosya sistemi ve normal kullanıcılar için yer kalmamış (<code>Avail</code> 0). <code>Used</code> + <code>Avail</code> = 47G; <code>Size</code> (49G) ile arasındaki fark yine root reserve ve metadata’dır.<span class="load-reading"><strong>Yanlış pozitif:</strong> <code>Avail</code> 0 olsa bile root reserve dolmamış olabilir; root olarak çalışan servisler bir süre daha yazabilir. Bu yüzden “hiçbir şey yazamıyor” sonucuna hemen varmayız.</span><span class="load-reading"><strong>Dallanma:</strong> <code>IUse%</code> %100 olsaydı sorun byte değil inode olurdu; <a href="#case-a">Case A</a>’ya geçerdik.</span><span class="load-reading"><strong>Sıradaki adım:</strong> Şimdi şuna bakalım: dosyalar gerçekten 47G yer kaplıyor mu?</span></p></div>
+
+<h3>2 · Dosyalar bu kadar yer kaplıyor mu?</h3>
+<figure class="mu-scene" data-scene="ioe2"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane" data-v="96"><span>df Used</span><div class="bar"><i></i></div><span>47G</span></div><div class="mu-lane" data-v="41"><span>du toplamı</span><div class="bar"><i></i></div><span>20G</span></div><div class="mu-lane hot" data-v="55"><span>Görünmeyen fark</span><div class="bar"><i></i></div><span>27G</span></div></div><div class="mu-cap">df -hT ve du -shx · temsili değerler</div></div></figure>
+<p><code>du</code> dizin ağacını gezerek dosya boyutlarını toplar. <code>df</code> ise kernel’ın blok sayacını okur. İki sayı arasındaki fark, ağaçta görünmeyen bir şeyin yer tuttuğunu gösterir.</p>
+<div class="command-example" data-use="context"><div class="use-mapping"><div class="use-resource">Dizin ağacındaki dosyalar</div><div class="use-context-row"><strong>Bağlam</strong><p><code>du</code> yalnız adı olan dosyaları sayar; <code>-x</code> başka mount noktalarına geçmez.</p></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Dizin ağacının toplamı</span><button type="button" data-copy>Kopyala</button></div><pre><code>du -shx /var</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span></div><pre><code>20G	/var</code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> Dizin ağacı 20G tutuyor, <code>df</code> ise 47G dolu diyor. Arada yaklaşık 27G fark var. Bu fark, adı olmayan ama hâlâ yer tutan veriye işaret ediyor.<span class="load-reading"><strong>Yanlış pozitif:</strong> <code>du</code> root olmadan çalışırsa okuyamadığı dizinleri atlar ve toplam küçük çıkar. Bir dizine başka bir dosya sistemi mount edilmişse, mount’tan önce o dizine yazılmış dosyalar da <code>du</code>’dan gizlenir. Komutu root ile çalıştırırız; fark devam ederse sıradaki adıma geçeriz.</span><span class="load-reading"><strong>Dallanma:</strong> <code>du</code> ve <code>df</code> yakın çıksaydı yeri gerçekten görünen dosyalar tutuyordu; <code>du -xd 2 /var | sort -rn | head</code> ile en büyük dizine inerdik.</span><span class="load-reading"><strong>Sıradaki adım:</strong> Şimdi şuna bakalım: silinmiş ama bir process’in açık tuttuğu dosya var mı?</span></p></div>
+
+<h3>3 · Silinmiş ama açık tutulan dosya var mı?</h3>
+<figure class="mu-scene" data-scene="ioe3"><div class="mu-actor"><div class="mu-sprites"></div></div><div class="mu-body"><div class="mu-say"><span></span></div><div class="mu-rows"><div class="mu-lane hot" data-v="55"><span>access.log.1 (deleted)</span><div class="bar"><i></i></div><span>27 GiB</span></div><div class="mu-lane hot" data-v="0"><span>NLINK</span><div class="bar"><i></i></div><span>0</span></div></div><div class="mu-cap">lsof -nP +aL1 /var · temsili değerler</div></div></figure>
+<p><code>lsof</code> man page’ine göre <code>+aL1 &lt;dosya_sistemi&gt;</code>, o dosya sisteminde silinmiş (link sayısı 0) ama hâlâ açık olan dosyaları seçer.</p>
+<div class="command-example" data-use="U"><div class="use-mapping"><div class="use-resource">Görünmeyen kullanım</div><div class="use-item"><span class="use-chip u">U</span><div><strong>Utilization</strong><p>Adı silinmiş ama process’in açık tuttuğu dosyaların kapladığı alan (<code>SIZE/OFF</code>).</p></div></div></div>
+<div class="code-block" data-kind="command"><div class="code-label"><span>Silinmiş ama açık dosyalar</span><button type="button" data-copy>Kopyala</button></div><pre><code>lsof -nP +aL1 /var</code></pre></div>
+<div class="code-block output" data-kind="example-output"><div class="code-label"><span>Örnek çıktı · temsili</span><span class="output-color-key"><span class="use-chip u">U · Utilization</span></span></div><pre><code>COMMAND  PID     USER   FD   TYPE DEVICE    <mark class="metric metric-u">SIZE/OFF</mark> <mark class="metric metric-u">NLINK</mark>    NODE NAME
+nginx   2211     root    5w   REG  252,33 <mark class="metric metric-u">28991029248</mark>     <mark class="metric metric-u">0</mark> 1835013 /var/log/nginx/access.log.1 <mark class="metric metric-u">(deleted)</mark>
+nginx   2214 www-data    5w   REG  252,33 <mark class="metric metric-u">28991029248</mark>     <mark class="metric metric-u">0</mark> 1835013 /var/log/nginx/access.log.1 <mark class="metric metric-u">(deleted)</mark></code></pre></div>
+<p class="example-read"><strong>Yorum:</strong> <code>access.log.1</code> silinmiş (<code>NLINK</code> 0, <code>(deleted)</code>) ama nginx onu hâlâ yazma için açık tutuyor. <code>SIZE/OFF</code> 28.991.029.248 byte = 27 GiB; bu, <code>df</code> ile <code>du</code> arasındaki farkla uyuşuyor. Logrotate dosyayı silmiş, ama nginx’e log dosyalarını yeniden açmasını söyleyen adım çalışmamış gibi görünüyor.<span class="load-reading"><strong>Yanlış pozitif:</strong> İki satır aynı dosya: <code>NODE</code> değeri (1835013) ikisinde de aynı. Master ve worker process aynı file descriptor’ı paylaşıyor; alanı toplarken 27 GiB’ı iki kez saymayız.</span><span class="load-reading"><strong>Dallanma:</strong> Liste boş olsaydı açık dosya teorisi elenirdi. Fark sürüyorsa mount altında gizlenmiş dosyalara bakardık: dosya sistemini geçici bir dizine <code>--bind</code> ile bağlayıp orada <code>du</code> çalıştırmak bunu gösterir.</span></p></div>
+
+<details class="ps"><summary><strong>Çözüm önerisi:</strong> alanı geri almak ve tekrarını önlemek</summary><div class="ps-body">
+<p>En temiz yol, process’e log dosyasını kapatıp yeniden açtırmaktır. nginx bunu <code>reload</code> veya master process’e <code>USR1</code> sinyaliyle yapar; servis kesilmez:</p>
+<div class="code-block" data-kind="command"><div class="code-label"><span>1 · nginx’e log dosyalarını yeniden açtırma</span><button type="button" data-copy>Kopyala</button></div><pre><code># Yalnız log dosyalarını yeniden açar (2211: lsof çıktısındaki master PID)
+kill -USR1 2211
+
+# Alternatif: config’i yeniden okur, log dosyalarını da yeniden açar
+systemctl reload nginx
+
+# Alan geri geldi mi?
+df -hT /var</code></pre></div>
+<p>Process yeniden başlatılamıyorsa son çare olarak silinmiş dosya <code>/proc</code> üzerinden sıfırlanabilir. <strong>Uyarı:</strong> Bu komut dosyanın içeriğini kalıcı olarak siler; yalnız kaybı kabul edilebilir loglarda düşünülür.</p>
+<div class="code-block" data-kind="command"><div class="code-label"><span>2 · Son çare: açık dosyayı yerinde sıfırlama (2211 PID’i, 5 FD numarası)</span><button type="button" data-copy>Kopyala</button></div><pre><code>: &gt; /proc/2211/fd/5</code></pre></div>
+<ul>
+<li><strong>Tekrarını önlemek:</strong> logrotate config’inde <code>postrotate</code> bloğunun process’e sinyal gönderdiğini kontrol ederiz. Sinyal desteklemeyen uygulamalarda <code>copytruncate</code> seçeneği kullanılabilir; bu seçenekte kopyalama ile truncate arasında yazılan birkaç satır kaybolabilir.</li>
+<li><strong>Aynı belirti, başka kaynak:</strong> Container ve VM disk imajları, silinip yeniden oluşturulan büyük geçici dosyalar ve uzun süre çalışan backup process’leri de aynı tabloyu üretebilir. Teşhis adımları aynıdır.</li>
+</ul>
+</div></details>
+
+<div class="callout"><strong>Sonuç ve karar kuralı</strong><ul>
+<li><strong>Sorun ne?</strong> Bulgular, silinmiş bir log dosyasının nginx tarafından açık tutulduğuna ve 27 GiB alanı serbest bırakmadığına işaret ediyor.</li>
+<li><strong>Ne yapılabilir?</strong> Dosyayı açık tutan process’e dosyayı yeniden açtırmak alanı geri verir. Kalıcı çözüm, logrotate’in rotasyondan sonra process’i haberdar etmesidir.</li>
+</ul></div>
+</section>
+
+<section id="ozet"><h2>Beş case için USE özeti</h2>
+<p>Aynı “disk yavaş” veya “disk dolu” belirtisi farklı kök nedenlerden gelebilir. Tablo her case’in kanıtını tek satırda özetler.</p>
+<details class="ps" open><summary><strong>USE özeti:</strong> bir satır, bir case</summary><div class="ps-body"><table><thead><tr><th>Case</th><th>U · Utilization</th><th>S · Saturation</th><th>E · Errors</th></tr></thead><tbody>
+<tr><td>A · Inode tükenmesi</td><td><code>df -h</code> %55, <code>df -i</code> %100</td><td>Queue yok</td><td><code>No space left on device</code></td></tr>
+<tr><td>B · I/O saturation</td><td><code>%util</code> %98,6</td><td><code>w_await</code> 35 ms, <code>aqu-sz</code> 11,6, PSI %24,5</td><td>Yok</td></tr>
+<tr><td>C · %util yanılsaması</td><td><code>%util</code> %99,4</td><td><code>await</code> &lt; 0,5 ms, PSI %0</td><td>Yok</td></tr>
+<tr><td>D · Hardware I/O error</td><td>Alan ve queue normal olabilir</td><td>Timeout / stall olabilir</td><td><code>dmesg</code>: <code>I/O error</code>; <code>findmnt</code>: <code>ro</code></td></tr>
+<tr><td>E · Silinmiş ama açık dosya</td><td><code>df</code> %100, <code>du</code> 20G, <code>lsof +aL1</code> 27 GiB</td><td>Queue yok</td><td><code>No space left on device</code> (yazmaya çalışan uygulamada)</td></tr>
+</tbody></table></div></details>
+
+<details class="ps" open><summary><strong>Bulgu farklı olsaydı:</strong> nereye bakmalı?</summary><div class="ps-body"><table><thead><tr><th>Bulgu</th><th>Yön</th></tr></thead><tbody>
+<tr><td><code>iostat</code> normal ama <code>vmstat</code> içinde <code>r</code> yüksek, CPU %100</td><td>CPU run queue ve scheduler için <a href="02-cpu-ve-load.html">Bölüm 02 · CPU ve Load</a>.</td></tr>
+<tr><td><code>vmstat 1</code> içinde <code>b</code> (I/O bekleyen process) ve <code>wa</code> yüksek</td><td>Disk beklemesine işaret eder; bu yazıdaki <a href="#case-b">Case B</a> adımlarıyla <code>iostat</code> ve PSI okunur.</td></tr>
+<tr><td><code>Dirty</code> ve <code>Writeback</code> yüksek, <code>D-state</code> process’ler var</td><td>RAM writeback baskısı için <a href="03-memory-ve-bekleme.html">Bölüm 03 · Memory ve Bekleme</a>.</td></tr>
+<tr><td>Disk rahat ama uzak storage / NFS bağlantısı yavaş</td><td>Ağ ve paket kaybı için Bölüm 05 · Network ve Packet Drop (yakında).</td></tr>
+</tbody></table></div></details>
+
+<aside class="callout editorial-note" role="note"><strong>Karar kuralı</strong><p>Daha doğru okuma şudur: tek bir <code>%util</code> veya <code>df -h</code> değeri karar için yetmez. Alan, inode, latency, queue ve kernel hatalarını aynı pencerede yan yana okuruz.</p></aside>
+</section>
+
+<section class="sources" id="kaynaklar"><h2>Kaynaklar</h2>
+<aside class="callout editorial-note" role="note"><strong>Sürüm ve kapsam</strong><p>Komut çıktıları temsilidir. Kernel ve <code>sysstat</code> sürümüne göre sütun adları ve log biçimleri değişebilir.</p></aside>
+<ul>
+<li><a href="https://www.brendangregg.com/USEmethod/use-linux.html">Brendan Gregg — USE Method: Linux Performance Checklist</a></li>
+<li><a href="https://man7.org/linux/man-pages/man1/iostat.1.html">sysstat — iostat manual</a></li>
+<li><a href="https://man7.org/linux/man-pages/man1/pidstat.1.html">sysstat — pidstat manual</a></li>
+<li><a href="https://man7.org/linux/man-pages/man1/df.1.html">GNU coreutils — df manual</a></li>
+<li><a href="https://man7.org/linux/man-pages/man1/du.1.html">GNU coreutils — du manual</a></li>
+<li><a href="https://docs.kernel.org/accounting/psi.html">Linux Kernel — Pressure Stall Information</a></li>
+<li><a href="https://docs.kernel.org/admin-guide/ext4.html">Linux Kernel — ext4 General Information</a></li>
+<li><a href="https://man7.org/linux/man-pages/man8/tune2fs.8.html">e2fsprogs — tune2fs manual</a></li>
+<li><a href="https://man7.org/linux/man-pages/man8/mke2fs.8.html">e2fsprogs — mke2fs manual</a></li>
+<li><a href="https://man7.org/linux/man-pages/man8/resize2fs.8.html">e2fsprogs — resize2fs manual</a></li>
+<li><a href="https://man7.org/linux/man-pages/man8/mkfs.xfs.8.html">xfsprogs — mkfs.xfs manual (imaxpct)</a></li>
+<li><a href="https://man7.org/linux/man-pages/man1/ionice.1.html">util-linux — ionice manual</a></li>
+<li><a href="https://man7.org/linux/man-pages/man8/findmnt.8.html">util-linux — findmnt manual</a></li>
+<li><a href="https://man7.org/linux/man-pages/man8/lsof.8.html">lsof manual (+L1, +aL1)</a></li>
+</ul></section>
+</article></main>
+
+<nav class="series-bottom" aria-label="Seri gezinmesi"><a href="03-memory-ve-bekleme.html">← Önceki yazı</a><a href="index.html">Seri indeksi</a><span>Sonraki yazı yakında</span></nav>
+<footer><span>Linux troubleshooting · Disk ve I/O</span><a href="#">Başa dön ↑</a></footer>
+<div class="copy-status" role="status" id="status"></div>
+<div class="case-bar" id="case-bar" aria-hidden="true"></div>
+<script>
+// Author: Kursad Gunes
+// Date: 2026-11-29
+// Version: 3.1.0
+let statusTimer;
+function notify(text) {
+  clearTimeout(statusTimer);
+  document.getElementById('status').textContent = text;
+  statusTimer = setTimeout(() => { document.getElementById('status').textContent = ''; }, 3000);
+}
+document.getElementById('print').addEventListener('click', () => window.print());
+document.getElementById('select-article')?.addEventListener('click', () => {
+  const range = document.createRange();
+  range.selectNodeContents(document.getElementById('yazi'));
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  notify('Makale seçildi. Kopyalamak için Command+C kullan.');
+});
+document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', async () => {
+  const code = button.closest('.code-block').querySelector('pre').textContent;
+  try { await navigator.clipboard.writeText(code); notify('Komut kopyalandı.'); }
+  catch { notify('Clipboard erişimi yok. Komutu seçip kopyala.'); }
+}));
+
+// Mark the contents entry whose section is currently in view.
+(() => {
+  const links = [...document.querySelectorAll('.contents a[href^="#"]')];
+  const targets = links.map(a => document.getElementById(a.getAttribute('href').slice(1)));
+  let ticking = false;
+  function update() {
+    ticking = false;
+    const line = window.innerHeight * 0.3;
+    let current = -1;
+    targets.forEach((el, i) => { if (el && el.getBoundingClientRect().top <= line) current = i; });
+    links.forEach((a, i) => {
+      a.classList.toggle('active', i === current);
+      if (i === current) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    });
+  }
+  window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+})();
+
+// Show the current case name in a sticky bar.
+(() => {
+  const bar = document.getElementById('case-bar');
+  const cases = [...document.querySelectorAll('section[id^="case-"]')];
+  let ticking = false;
+  function update() {
+    ticking = false;
+    const cur = cases.find(c => { const r = c.getBoundingClientRect(); return r.top <= 40 && r.bottom > 40; });
+    if (!cur) { bar.classList.remove('on'); return; }
+    const letter = cur.id.slice(5).toUpperCase();
+    bar.innerHTML = '<b>CASE ' + letter + '</b>' + cur.querySelector('.case-heading strong').textContent.replace(/^Case [A-Z] · /, '');
+    bar.classList.add('on');
+  }
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  update();
+})();
+</script><script src="muninn/muninn.js?v=6"></script></body></html>
