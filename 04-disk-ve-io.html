@@ -499,7 +499,7 @@ df -hT /var</code></pre></div>
 <tr><td><code>iostat</code> normal ama <code>vmstat</code> içinde <code>r</code> yüksek, CPU %100</td><td>CPU run queue ve scheduler için <a href="02-cpu-ve-load.html">Bölüm 02 · CPU ve Load</a>.</td></tr>
 <tr><td><code>vmstat 1</code> içinde <code>b</code> (I/O bekleyen process) ve <code>wa</code> yüksek</td><td>Disk beklemesine işaret eder; bu yazıdaki <a href="#case-b">Case B</a> adımlarıyla <code>iostat</code> ve PSI okunur.</td></tr>
 <tr><td><code>Dirty</code> ve <code>Writeback</code> yüksek, <code>D-state</code> process’ler var</td><td>RAM writeback baskısı için <a href="03-memory-ve-bekleme.html">Bölüm 03 · Memory ve Bekleme</a>.</td></tr>
-<tr><td>Disk rahat ama uzak storage / NFS bağlantısı yavaş</td><td>Ağ ve paket kaybı için Bölüm 05 · Network ve Packet Drop (yakında).</td></tr>
+<tr><td>Disk rahat ama uzak storage / NFS bağlantısı yavaş</td><td>Ağ ve paket kaybı için <a href="05-network-ve-packet-drop.html">Bölüm 05 · Network ve Packet Drop</a>.</td></tr>
 </tbody></table></div></details>
 
 <aside class="callout editorial-note" role="note"><strong>Karar kuralı</strong><p>Daha doğru okuma şudur: tek bir <code>%util</code> veya <code>df -h</code> değeri karar için yetmez. Alan, inode, latency, queue ve kernel hatalarını aynı pencerede yan yana okuruz.</p></aside>
@@ -525,7 +525,7 @@ df -hT /var</code></pre></div>
 </ul></section>
 </article></main>
 
-<nav class="series-bottom" aria-label="Seri gezinmesi"><a href="03-memory-ve-bekleme.html">← Önceki yazı</a><a href="index.html">Seri indeksi</a><span>Sonraki yazı yakında</span></nav>
+<nav class="series-bottom" aria-label="Seri gezinmesi"><a href="03-memory-ve-bekleme.html">← Önceki yazı</a><a href="index.html">Seri indeksi</a><a href="05-network-ve-packet-drop.html">Sonraki yazı →</a></nav>
 <footer><span>Linux troubleshooting · Disk ve I/O</span><a href="#">Başa dön ↑</a></footer>
 <div class="copy-status" role="status" id="status"></div>
 <div class="case-bar" id="case-bar" aria-hidden="true"></div>

@@ -69,7 +69,7 @@
 .mu-hero .mu-sprites{--h:170px;width:calc(var(--h)*.55)}
 .mu-hero .mu-say{max-width:300px;margin-bottom:56px;min-height:0}
 
-@media(max-width:760px){
+@media(max-width:900px){
   .mu-scene{grid-template-columns:1fr}
   .mu-actor{--h:210px;border-right:0;border-bottom:var(--line);min-height:220px}
   .mu-say::before{left:24px;top:-9px;transform:rotate(135deg)}
@@ -79,6 +79,7 @@
   .mu-track .mu-say{position:relative;left:auto;top:auto;max-width:none;margin:14px 14px 0}
   .mu-track .mu-say::before{left:24px;top:-9px;bottom:auto;transform:rotate(135deg)}
   .mu-lane{grid-template-columns:70px 1fr 54px}
+  .mu-rows .mu-lane{grid-template-columns:minmax(88px,130px) minmax(60px,1fr) auto}
   .mu-hero .mu-sprites{--h:130px}
 }
 @media print{.mu-scene{break-inside:avoid}}
@@ -106,7 +107,9 @@
 .mu-cpus.seg .well{flex-direction:column-reverse;align-items:stretch}
 .mu-cpus.seg .well i{display:block;width:100%;height:0}
 .mu-rows{display:flex;flex-direction:column;gap:12px}
-.mu-rows .mu-lane{grid-template-columns:104px 1fr 120px}
+.mu-rows .mu-lane{grid-template-columns:minmax(104px,152px) minmax(80px,1fr) minmax(64px,auto)}
+.mu-rows .mu-lane>span:first-child{overflow-wrap:anywhere;line-height:1.25}
+.mu-rows .mu-lane>span:last-child{text-align:right;white-space:nowrap}
 .mu-video{margin:26px 0 34px}
 .mu-video video{display:block;width:100%;height:auto;border:var(--line);border-radius:4px;background:var(--surface)}
 
@@ -114,7 +117,7 @@
 .mu-dots.hot span{background:var(--coral)}
 
 /* wide frame-sheet scenes on the Memory page: bigger actor panel */
-@media(min-width:761px){
+@media(min-width:901px){
   .mu-scene[data-scene="oom"],.mu-scene[data-scene="cgroup"],.mu-scene[data-scene="wb"]{grid-template-columns:minmax(300px,400px) minmax(0,1fr)}
   .mu-scene[data-scene="oom"] .mu-actor,.mu-scene[data-scene="cgroup"] .mu-actor,.mu-scene[data-scene="wb"] .mu-actor{--h:380px;min-height:392px;padding:6px 0 0}
   .mu-scene[data-scene="oom"] .mu-sprites,.mu-scene[data-scene="cgroup"] .mu-sprites,.mu-scene[data-scene="wb"] .mu-sprites{width:var(--h)}
@@ -125,8 +128,8 @@
 /* video loop scenes: the clip fills the actor panel */
 .mu-scene.mu-vid .mu-actor{padding:0;min-height:0;aspect-ratio:1/1;display:block;background:var(--soft)}
 .mu-scene.mu-vid .mu-actor video{display:block;width:100%;height:100%;object-fit:cover}
-@media(min-width:761px){.mu-scene.mu-vid{grid-template-columns:minmax(300px,400px) minmax(0,1fr)}}
-@media(max-width:760px){.mu-scene.mu-vid .mu-actor{border-right:0;border-bottom:var(--line)}}
+@media(min-width:901px){.mu-scene.mu-vid{grid-template-columns:minmax(300px,400px) minmax(0,1fr)}}
+@media(max-width:900px){.mu-scene.mu-vid .mu-actor{border-right:0;border-bottom:var(--line)}}
 
 .mu-scene.mu-vid.mu-tall .mu-actor{aspect-ratio:3/4}
-@media(min-width:761px){.mu-scene.mu-vid.mu-tall{grid-template-columns:minmax(240px,300px) minmax(0,1fr)}}
+@media(min-width:901px){.mu-scene.mu-vid.mu-tall{grid-template-columns:minmax(240px,300px) minmax(0,1fr)}}

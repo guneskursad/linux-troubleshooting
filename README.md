@@ -18,7 +18,7 @@ Linux sunucularda sorun giderme yazıları. Her yazı bağımsız bir case anlat
 | 02 | [CPU ve load](https://guneskursad.github.io/linux-troubleshooting/02-cpu-ve-load.html) | Dört bağımsız CPU durumu | Yayında |
 | 03 | [Memory ve bekleme](https://guneskursad.github.io/linux-troubleshooting/03-memory-ve-bekleme.html) | Beş bağımsız memory durumu | Yayında |
 | 04 | [Disk ve I/O](https://guneskursad.github.io/linux-troubleshooting/04-disk-ve-io.html) | Beş bağımsız disk durumu | Yayında |
-| 05 | Network ve packet drop | Bağımsız network alt örnekleri | Yakında |
+| 05 | [Network ve packet drop](https://guneskursad.github.io/linux-troubleshooting/05-network-ve-packet-drop.html) | Dört bağımsız network durumu | Yayında |
 | 06 | Host boşken uygulama beklemesi | CPU düşük, uygulama latency yüksek | Yakında |
 
 ## Her yazıda
